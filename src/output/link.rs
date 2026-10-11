@@ -31,6 +31,11 @@ impl Link {
         Ok(Self { file, live })
     }
 
+    /// Whether there are goggles on it to answer
+    pub fn is_live(&self) -> bool {
+        self.live
+    }
+
     /// The goggles' side to read from, when there are goggles
     pub fn reader(&self) -> io::Result<Option<File>> {
         if !self.live {

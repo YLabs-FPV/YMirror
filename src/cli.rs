@@ -7,6 +7,8 @@ Usage: ymirror [options]
                    the session written to it instead, for a dry run
   --fps <n>        The source's frame rate (60)
   --once           Exit when the source disconnects
+  --trace          Log every frame from the goggles that differs from the
+                   last of its kind
   --help           Show this
 
 In OBS: server rtmp://<this pi>:1935/live, stream key goggles.
@@ -23,6 +25,7 @@ pub struct Options {
     pub port: String,
     pub fps: f64,
     pub once: bool,
+    pub trace: bool,
 }
 
 impl Default for Options {
@@ -33,6 +36,7 @@ impl Default for Options {
             port: PORT.into(),
             fps: 60.0,
             once: false,
+            trace: false,
         }
     }
 }
@@ -56,6 +60,7 @@ impl Command {
             match flag {
                 "--help" | "-h" | "help" => return Ok(Self::Help),
                 "--once" => options.once = true,
+                "--trace" => options.trace = true,
                 "--listen" => options.listen = value()?,
                 "--input" => options.input = Some(value()?),
                 "--port" => options.port = value()?,

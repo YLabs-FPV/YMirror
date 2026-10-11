@@ -56,8 +56,14 @@ impl Control {
             self.ping(),
             self.request(0x3C, CMD_SET_GENERAL, CMD_VERSION, &[0x00]),
             self.request(0xBC, CMD_SET_GENERAL, CMD_INFO, &INFO),
-            self.request(GOGGLES, CMD_SET_VIDEO, CMD_START, &START),
+            self.show(),
         ]
+    }
+
+    /// Asks for our video to be shown. Sent again for as long as it goes
+    /// unanswered, which is as long as the goggles are in their menu
+    pub fn show(&mut self) -> Vec<u8> {
+        self.request(GOGGLES, CMD_SET_VIDEO, CMD_START, &START)
     }
 
     pub fn next_ping(&self) -> Duration {

@@ -190,6 +190,12 @@ it, but then the goggles never notice the sender left and stay stuck in simulato
 mode until they are rebooted (unplugging does not help). With pings, they leave by
 themselves once the pings stop.
 
+**Destination `0x1C` only exists in simulator mode.** In the goggles' menu it
+answers nothing: no ping acks and no ack for `0B/1A`, which is simply lost (`0x3C`
+and `0xBC` answer in either mode). The moment the goggles enter simulator mode the
+ping acks begin. So a sender started early must repeat `0B/1A` until it is acked
+with `00`, and send a keyframe first after that.
+
 There is no known stop command. `0B/1A` with a zeroed body is rejected (ack body
 `D6`).
 
