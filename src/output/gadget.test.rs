@@ -68,11 +68,11 @@ fn leaves_a_bound_gadget_alone() {
 
     // one made by hand, under another name
     let other = Sysfs::new(Some("fe980000.usb"));
-    fs::create_dir_all(other.configfs.join("ycast")).unwrap();
-    fs::write(other.configfs.join("ycast/UDC"), "fe980000.usb\n").unwrap();
+    fs::create_dir_all(other.configfs.join("ymirror")).unwrap();
+    fs::write(other.configfs.join("ymirror/UDC"), "fe980000.usb\n").unwrap();
     assert_eq!(
         setup(&other.configfs, &other.controllers),
-        Ok(Outcome::AlreadyThere("ycast".into()))
+        Ok(Outcome::AlreadyThere("ymirror".into()))
     );
     assert!(!other.configfs.join(NAME).exists());
 }
