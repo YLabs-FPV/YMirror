@@ -8,7 +8,7 @@ fn hex(text: &str) -> Vec<u8> {
         .collect()
 }
 
-// The vectors of LINK_PROTOCOL.md, section 4
+// The vectors of docs/LINK_PROTOCOL.md, section 4
 
 #[test]
 fn writes_its_messages_as_the_protocol_has_them() {

@@ -26,7 +26,7 @@ struct Connection {
 }
 
 /// The sender app on the other end, when there is one. See
-/// LINK_PROTOCOL.md for what is said to it
+/// docs/LINK_PROTOCOL.md for what is said to it
 #[derive(Default)]
 pub struct Peer {
     connection: Mutex<Connection>,

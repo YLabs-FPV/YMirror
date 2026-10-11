@@ -14,7 +14,7 @@ Usage: ymirror [options]
   --help           Show this
 
 In OBS: server rtmp://<this pi>:1935/live, stream key goggles.
-What the encoder has to produce is in GOGGLES_PROTOCOL.md, section 6.";
+What the encoder has to produce is in docs/GOGGLES_PROTOCOL.md, section 6.";
 
 const LISTEN: &str = "rtmp://0.0.0.0:1935/live/goggles";
 const SENDERS: &str = "0.0.0.0:9735";

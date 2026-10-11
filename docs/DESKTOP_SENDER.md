@@ -5,7 +5,7 @@ with the machine's hardware encoder and sends it over the network to **ymirror**
 a program on a Raspberry Pi that feeds it into DJI Goggles Integra over USB.
 Today that job is done by OBS streaming RTMP to the Pi; this replaces OBS.
 
-Read `LINK_PROTOCOL.md` next to this file first. It is the whole interface to
+Read `LINK_PROTOCOL.md` next to this file (in `docs/`) first. It is the whole interface to
 the Pi, and it is fixed: if something in it seems wrong or missing, say so
 rather than changing it, because an Android app is built to the same document.
 
@@ -13,9 +13,16 @@ rather than changing it, because an Android app is built to the same document.
 
 - Rust. Windows and macOS are required, Linux is welcome.
 - Machines with a discrete GPU and machines with only an integrated one.
-- Lives in a new directory `desktop/` of the ymirror repository, as its own
-  Cargo package. Do not change anything outside `desktop/`: `src/` is the Pi
-  program, it is Linux-only and is being worked on separately.
+- Lives in a new directory `desktop/` of the ymirror repository, as a Cargo
+  package of its own with its own `Cargo.lock`, the way `bridge/` is. There is
+  no workspace at the root: `bridge/` is the Pi program, it only builds on
+  Linux and is being worked on separately. The Android app will go in
+  `android/`, and the documents are in `docs/`.
+- Outside `desktop/`, change only two files: add `desktop:build`, `desktop:run`,
+  `desktop:test`, `desktop:lint`, `desktop:fmt` and `desktop:fmt-check` tasks to
+  `mise.toml`, shaped like the `bridge:` ones and added to the `lint` task's
+  `depends`; and add `desktop/Cargo.toml` to `rust-analyzer.linkedProjects` in
+  `.vscode/settings.json`.
 - First a command-line program. A tray icon or small window comes later (§7).
 
 Development hardware: a Windows PC (i5-11400 with UHD 730 graphics, RTX 4070)
@@ -115,7 +122,7 @@ Gets every platform and encoder working with little code. ffmpeg must be on the
 (`-f flv -flvflags no_duration_filesize -flush_packets 1 pipe:1`), not raw H.264.
 In a raw stream a picture is only known to be complete when the next one
 begins, which costs a frame of latency; an FLV tag is exactly one picture with
-its length up front. The Pi does the same: `src/input/flv.rs` in the repository
+its length up front. The Pi does the same: `bridge/src/input/flv.rs` in the repository
 is a 130-line FLV reader you can copy into `desktop/` and adapt. In short:
 
 - 9-byte file header + 4 bytes, then tags: type (9 = video), 24-bit big-endian

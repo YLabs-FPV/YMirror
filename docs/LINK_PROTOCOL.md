@@ -1,8 +1,8 @@
 # The link between a sender and ymirror — protocol, version 1
 
 How a sender app (desktop or Android) delivers video to ymirror on the Pi. The
-Pi's side is `src/input/net.rs` and `src/input/wire.rs`. mDNS is not implemented
-yet.
+Pi's side is `bridge/src/input/net.rs` and `bridge/src/input/wire.rs`. mDNS is
+not implemented yet.
 
 All integers are little-endian.
 

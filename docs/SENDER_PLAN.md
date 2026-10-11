@@ -34,7 +34,7 @@ Two things carry most of the risk. Both can be checked before any app code exist
 ### 1.1 Can a hardware encoder produce a stream the goggles accept?
 
 ymirror only rewrites slice headers and swaps in DJI's SPS/PPS, so the picture data
-must already match what the goggles assume (`compare()` in `src/h264/params.rs`,
+must already match what the goggles assume (`compare()` in `bridge/src/h264/params.rs`,
 and `GOGGLES_PROTOCOL.md` §6):
 
 | Requirement | x264 | Hardware encoders |
@@ -76,7 +76,7 @@ units. If that shows a picture, most of the table above stops mattering and
 hardware encoders become easy.
 
 This one is worth more now that Android talks to the goggles directly: without
-it, the Kotlin app needs its own port of the slice rewriter (`src/h264`, about
+it, the Kotlin app needs its own port of the slice rewriter (`bridge/src/h264`, about
 650 lines) to do what the Pi does for everyone else.
 
 ### 1.2 Latency over the network
@@ -88,7 +88,7 @@ Pi cannot ask the sender for anything. A direct link fixes both (§2).
 
 Replace RTMP with a small protocol of our own, on TCP with `TCP_NODELAY`.
 ymirror's input is already "parameter sets, then pictures as lists of NAL units"
-(`Item` in `src/input/flv.rs`), so a native listener is a small addition and
+(`Item` in `bridge/src/input/flv.rs`), so a native listener is a small addition and
 removes ffmpeg from the Pi's live path. RTMP stays as a second input for OBS.
 
 Kotlin implements this too, so it is written down as a byte-level spec with test
@@ -139,9 +139,10 @@ Capture and hardware encoding are operating system APIs with nothing in common,
 so the app is a shared core with one backend per system.
 
 ```
-ymirror/                  workspace
-  pi/                     today's ymirror, plus the native listener
-  link/                   the messages of §2, used by both Rust ends
+ymirror/                  one repository, a package per folder
+  bridge/                 the Pi program, with the listener for senders
+  docs/                   the protocols, this plan, the desktop brief
+  android/                the Kotlin app (§3a)
   desktop/
     core                  connection, discovery, keyframe requests, bitrate, settings
     backend               trait: start(display, settings) -> encoded pictures;
@@ -179,7 +180,7 @@ Capture is MediaProjection, encoding is MediaCodec, in both modes. Only where th
 pictures go differs.
 
 - **To the Pi:** the protocol of §2 over a socket. Small: no H.264 handling.
-- **Direct to the goggles:** everything `src/output` does, in Kotlin, over the
+- **Direct to the goggles:** everything `bridge/src/output` does, in Kotlin, over the
   USB accessory API: DUML and LogicLink framing, video packets, pings, and the
   start command repeated until the goggles are in the simulator.
   `GOGGLES_PROTOCOL.md` is the spec for this and was written for it. Still

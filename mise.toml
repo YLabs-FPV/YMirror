@@ -1,22 +1,40 @@
 [tools]
 rust = { version = "1.95.0", components = "rustfmt,clippy" }
 
-[tasks.build]
-description = "Build the release binary (target/release/ymirror)"
+# --- Bridge ---
+
+[tasks."bridge:build"]
+description = "Build the bridge's release binary (bridge/target/release/ymirror)"
+dir = "bridge"
 run = "cargo build --release"
 
-[tasks.start]
-description = "Build and run it; arguments after -- are passed on"
+[tasks."bridge:run"]
+description = "Build and run the bridge; arguments after -- are passed on"
+dir = "bridge"
 run = "cargo run --release --"
 
-[tasks.test]
-description = "Run the tests"
+[tasks."bridge:test"]
+description = "Run the bridge's tests"
+dir = "bridge"
 run = "cargo test"
 
-[tasks.lint]
-description = "Lint with clippy and check the formatting"
-run = ["cargo clippy --all-targets -- -D warnings", "cargo fmt --check"]
+[tasks."bridge:lint"]
+description = "Lint the bridge with clippy"
+dir = "bridge"
+run = "cargo clippy --all-targets -- -D warnings"
 
-[tasks.fmt]
-description = "Format the code"
+[tasks."bridge:fmt"]
+description = "Format the bridge"
+dir = "bridge"
 run = "cargo fmt"
+
+[tasks."bridge:fmt-check"]
+description = "Check the bridge's formatting"
+dir = "bridge"
+run = "cargo fmt --check"
+
+# --- All ---
+
+[tasks.lint]
+description = "Run all linters and checks"
+depends = ["bridge:lint", "bridge:fmt-check"]
