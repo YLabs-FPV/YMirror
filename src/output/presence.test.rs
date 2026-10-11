@@ -46,6 +46,7 @@ fn a_link_with_nobody_on_it_always_shows() {
     let mut presence = Presence::assumed();
     for _ in 0..100 {
         presence.pinged();
+        assert_eq!(presence.watch(0, 0), None);
     }
     assert!(presence.showing());
 }

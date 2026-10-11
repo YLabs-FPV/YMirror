@@ -12,13 +12,15 @@ fn bare_name_runs_with_the_defaults() {
 
 #[test]
 fn reads_each_option() {
-    let Ok(Command::Run(options)) = parse("--input srt://x --port out.bin --fps 30 --once --trace")
+    let Ok(Command::Run(options)) =
+        parse("--input srt://x --senders 0.0.0.0:9 --port out.bin --fps 30 --once --trace")
     else {
         panic!("should parse");
     };
     assert_eq!(options.input.as_deref(), Some("srt://x"));
     assert_eq!(options.port, "out.bin");
     assert_eq!(options.fps, 30.0);
+    assert_eq!(options.senders, "0.0.0.0:9");
     assert!(options.once);
     assert!(options.trace);
 }

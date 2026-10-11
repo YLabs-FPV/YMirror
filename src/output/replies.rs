@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread;
 use std::time::Instant;
 
@@ -24,6 +24,7 @@ pub struct Counters {
     frames: AtomicU32,
     pings_answered: AtomicU32,
     starts_accepted: AtomicU32,
+    heard: AtomicBool,
 }
 
 impl Counters {
@@ -33,6 +34,11 @@ impl Counters {
             self.ping_acks.swap(0, Ordering::Relaxed),
             self.frames.swap(0, Ordering::Relaxed),
         )
+    }
+
+    /// Whether the goggles have said anything at all
+    pub fn heard(&self) -> bool {
+        self.heard.load(Ordering::Relaxed)
     }
 
     pub fn pings_answered(&self) -> u32 {
@@ -143,6 +149,7 @@ impl Replies {
 
     fn on_frame(&mut self, f: &Frame) {
         self.counters.frames.fetch_add(1, Ordering::Relaxed);
+        self.counters.heard.store(true, Ordering::Relaxed);
         if let Some(trace) = &mut self.trace {
             trace.on_frame(f);
         }

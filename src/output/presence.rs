@@ -12,6 +12,8 @@ pub enum Change {
 /// neither the start command nor the pings
 #[derive(Default)]
 pub struct Presence {
+    /// Taken for granted, on a link with nobody to answer
+    assumed: bool,
     showing: bool,
     starts_seen: u32,
     pings_seen: u32,
@@ -31,6 +33,7 @@ impl Presence {
     /// For a link with nobody on it to answer
     pub fn assumed() -> Self {
         Self {
+            assumed: true,
             showing: true,
             ..Self::default()
         }
@@ -49,6 +52,9 @@ impl Presence {
     /// far. Entering takes a start accepted since the last look, so one
     /// from before they left doesn't count
     pub fn watch(&mut self, starts: u32, pings: u32) -> Option<Change> {
+        if self.assumed {
+            return None;
+        }
         if pings != self.pings_seen {
             self.pings_seen = pings;
             self.unanswered = 0;

@@ -2,7 +2,9 @@ pub const HELP: &str = "\
 Usage: ymirror [options]
 
   --listen <url>   RTMP address to wait for OBS on (rtmp://0.0.0.0:1935/live/goggles)
-  --input <url>    Take the video from any ffmpeg input instead of waiting for OBS
+  --senders <addr> Address to wait for sender apps on (0.0.0.0:9735)
+  --input <url>    Take the video from any ffmpeg input instead of waiting for OBS.
+                   A file plays in real time, over and over unless --once
   --port <path>    The goggles' serial port (/dev/ttyGS0). A regular file gets
                    the session written to it instead, for a dry run
   --fps <n>        The source's frame rate (60)
@@ -15,11 +17,13 @@ In OBS: server rtmp://<this pi>:1935/live, stream key goggles.
 What the encoder has to produce is in GOGGLES_PROTOCOL.md, section 6.";
 
 const LISTEN: &str = "rtmp://0.0.0.0:1935/live/goggles";
+const SENDERS: &str = "0.0.0.0:9735";
 const PORT: &str = "/dev/ttyGS0";
 
 #[derive(Debug, PartialEq)]
 pub struct Options {
     pub listen: String,
+    pub senders: String,
     /// Replaces listening when set
     pub input: Option<String>,
     pub port: String,
@@ -32,6 +36,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             listen: LISTEN.into(),
+            senders: SENDERS.into(),
             input: None,
             port: PORT.into(),
             fps: 60.0,
@@ -62,6 +67,7 @@ impl Command {
                 "--once" => options.once = true,
                 "--trace" => options.trace = true,
                 "--listen" => options.listen = value()?,
+                "--senders" => options.senders = value()?,
                 "--input" => options.input = Some(value()?),
                 "--port" => options.port = value()?,
                 "--fps" => {

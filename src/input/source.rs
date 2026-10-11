@@ -1,6 +1,7 @@
 use std::io::Read;
+use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
@@ -11,39 +12,54 @@ use crate::cli::Options;
 
 pub enum Event {
     Items(Vec<Item>),
+    /// A new stream begins: what is queued belongs to the one before
+    Reset,
+    /// ffmpeg's input is over
     Ended,
 }
 
+/// Where everything that feeds the relay arrives, whichever way it came
+pub struct Events {
+    sender: Sender<Event>,
+    receiver: Receiver<Event>,
+}
+
+impl Events {
+    pub fn new() -> Self {
+        let (sender, receiver) = mpsc::channel();
+        Self { sender, receiver }
+    }
+
+    pub fn sender(&self) -> Sender<Event> {
+        self.sender.clone()
+    }
+
+    /// None when nothing arrived in time
+    pub fn wait(&self, timeout: Duration) -> Option<Event> {
+        self.receiver.recv_timeout(timeout).ok()
+    }
+
+    /// What else is already waiting
+    pub fn pending(&self) -> Option<Event> {
+        self.receiver.try_recv().ok()
+    }
+}
+
+/// ffmpeg, taking the video from OBS or from wherever --input says
 pub struct Source {
     child: Child,
-    events: Receiver<Event>,
 }
 
 impl Source {
-    pub fn start(options: &Options) -> Result<Self> {
+    pub fn start(options: &Options, events: Sender<Event>) -> Result<Self> {
         let mut child = command(options)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()
             .context("couldn't start ffmpeg")?;
         let output = child.stdout.take().context("ffmpeg has no output")?;
-        let (tx, events) = mpsc::channel();
-        thread::spawn(move || read(output, tx));
-        Ok(Self { child, events })
-    }
-
-    /// None when nothing arrived in time
-    pub fn wait(&self, timeout: Duration) -> Option<Event> {
-        match self.events.recv_timeout(timeout) {
-            Ok(event) => Some(event),
-            Err(RecvTimeoutError::Timeout) => None,
-            Err(RecvTimeoutError::Disconnected) => Some(Event::Ended),
-        }
-    }
-
-    /// What else is already waiting
-    pub fn pending(&self) -> Option<Event> {
-        self.events.try_recv().ok()
+        thread::spawn(move || read(output, events));
+        Ok(Self { child })
     }
 
     /// ffmpeg's exit code
@@ -64,6 +80,8 @@ fn command(options: &Options) -> Command {
     ffmpeg.args(["-hide_banner", "-loglevel", "warning", "-nostdin"]);
     ffmpeg.args(["-flags", "low_delay"]);
     match &options.input {
+        // A file at the speed it plays at, not the speed it reads at
+        Some(file) if Path::new(file).is_file() => ffmpeg.args(["-re", "-i", file]),
         Some(url) => ffmpeg.args(["-i", url]),
         // RTMP sends the parameter sets up front, so ffmpeg's five seconds
         // of probing aren't needed. Not "-fflags nobuffer": that throws away

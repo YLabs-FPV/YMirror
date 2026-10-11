@@ -21,7 +21,12 @@ pub struct Conformer {
     source: Option<(Sps, Pps)>,
     keyframes: u32,
     warned_slices: bool,
+    /// What was found wrong with the source, for whoever sent it
+    complaints: Vec<Complaint>,
 }
+
+/// Something wrong with a source: whether it can't be shown at all, and why
+pub type Complaint = (bool, String);
 
 impl Conformer {
     pub fn new() -> Self {
@@ -33,7 +38,13 @@ impl Conformer {
             source: None,
             keyframes: 0,
             warned_slices: false,
+            complaints: Vec::new(),
         }
+    }
+
+    /// What has been found wrong with the source since this was last asked
+    pub fn take_complaints(&mut self) -> Vec<Complaint> {
+        std::mem::take(&mut self.complaints)
     }
 
     /// The encoder's parameter sets, from the stream's header or from
@@ -50,18 +61,24 @@ impl Conformer {
         };
         match self.check(sps, pps) {
             Ok(source) => self.source = source,
-            Err(e) => eprintln!("[video] can't read the source's parameter sets: {e}"),
+            Err(e) => {
+                eprintln!("[video] can't read the source's parameter sets: {e}");
+                let complaint = format!("can't read the parameter sets: {e}");
+                self.complaints.push((true, complaint));
+            }
         }
     }
 
-    fn check(&self, sps: &[u8], pps: &[u8]) -> Result<Option<(Sps, Pps)>> {
+    fn check(&mut self, sps: &[u8], pps: &[u8]) -> Result<Option<(Sps, Pps)>> {
         let (sps, pps) = (Sps::parse(sps)?, Pps::parse(pps)?);
         let verdict = compare(&sps, &pps, &self.dji_sps, &self.dji_pps);
         for warning in &verdict.warnings {
             eprintln!("[video] warning: {warning}");
+            self.complaints.push((false, warning.clone()));
         }
         for reason in &verdict.fatal {
             eprintln!("[video] the goggles can't show this source: {reason}");
+            self.complaints.push((true, reason.clone()));
         }
         if !verdict.fatal.is_empty() {
             eprintln!("[video] dropping it until the encoder settings change");

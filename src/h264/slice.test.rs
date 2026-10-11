@@ -139,3 +139,80 @@ fn a_truncated_slice_is_an_error() {
     assert!(rewrite.slice(&[0x41, 0x88], 1, None).is_err());
     assert!(rewrite.slice(&[], 1, None).is_err());
 }
+
+/// A P slice as `source` would write it, predicting from `refs` frames
+fn p_slice_for(source: &Sps, refs: u32, reordered: bool) -> Vec<u8> {
+    let mut w = BitWriter::default();
+    w.ue(0);
+    w.ue(0);
+    w.ue(0);
+    w.bits(5, source.frame_num_bits);
+    if source.poc_type == 0 {
+        w.bits(10, source.poc_lsb_bits);
+    }
+    w.bit((refs > 1) as u32);
+    if refs > 1 {
+        w.ue(refs - 1);
+    }
+    w.bit(reordered as u32);
+    if reordered {
+        w.ue(0);
+        w.ue(0);
+        w.ue(3);
+    }
+    w.bit(0);
+    w.ue(1);
+    w.se(3);
+    nal(0x21, w)
+}
+
+fn rewrite_from(source: &Sps, slice: &[u8]) -> Result<Vec<u8>> {
+    let (dji_sps, dji_pps) = dji();
+    let rewrite = Rewrite {
+        sps: source,
+        pps: &dji_pps,
+        dji_sps: &dji_sps,
+        dji_pps: &dji_pps,
+    };
+    rewrite.slice(slice, 1, None)
+}
+
+#[test]
+fn picture_order_in_the_slice_is_left_out() {
+    let (dji_sps, _) = dji();
+    let videotoolbox = Sps {
+        frame_num_bits: 5,
+        poc_type: 0,
+        poc_lsb_bits: 6,
+        ..dji_sps.clone()
+    };
+    let slice = p_slice_for(&videotoolbox, 1, false);
+    let expected = p_slice_for(&dji_sps, 1, false);
+    assert_eq!(rewrite_from(&videotoolbox, &slice).unwrap(), expected);
+}
+
+#[test]
+fn a_slice_may_only_predict_from_the_last_picture() {
+    let (dji_sps, _) = dji();
+    let nvenc = Sps {
+        ref_frames: 2,
+        ..dji_sps.clone()
+    };
+    // Keeping two is fine while only the last is used
+    let slice = p_slice_for(&nvenc, 1, false);
+    assert_eq!(rewrite_from(&nvenc, &slice).unwrap(), slice);
+    assert!(rewrite_from(&nvenc, &p_slice_for(&nvenc, 2, false)).is_err());
+    assert!(rewrite_from(&nvenc, &p_slice_for(&nvenc, 1, true)).is_err());
+    // With one kept, a reordered list can only name that one
+    assert!(rewrite_from(&dji_sps, &p_slice_for(&dji_sps, 1, true)).is_ok());
+}
+
+#[test]
+fn a_b_frame_is_an_error() {
+    let mut w = BitWriter::default();
+    w.ue(0);
+    w.ue(1);
+    w.ue(0);
+    let (dji_sps, _) = dji();
+    assert!(rewrite_from(&dji_sps, &nal(0x01, w)).is_err());
+}

@@ -13,7 +13,9 @@ use crate::cli::Options;
 use crate::h264::conformer::Conformer;
 use crate::input::Frame;
 use crate::input::flv::Item;
-use crate::input::source::{Event, Source};
+use crate::input::net::{self, Peer};
+use crate::input::source::{Event, Events, Source};
+use crate::input::wire::{Level, State};
 use crate::output::gadget;
 use crate::output::link::Link;
 use crate::output::replies::{Counters, Replies};
@@ -25,6 +27,10 @@ use stats::Stats;
 const IDLE_POLL: Duration = Duration::from_secs(1);
 const RESTART_PAUSE: Duration = Duration::from_millis(500);
 const RECONNECT_PAUSE: Duration = Duration::from_secs(2);
+/// A sender hears how things stand this often, and at once when they change
+const STATUS_EVERY: Duration = Duration::from_secs(1);
+/// Long enough for a keyframe asked for to get here before asking again
+const KEYFRAME_ASK_EVERY: Duration = Duration::from_millis(500);
 
 /// Runs until Ctrl+C: one session with the goggles, and one source after
 /// another feeding it. A source going away doesn't end the session
@@ -39,11 +45,22 @@ pub fn run(options: &Options) -> Result<()> {
     let session = Session::new(link, Arc::clone(&counters));
     let mut relay = Relay::new(session, counters, options);
 
+    let events = Events::new();
+    // Sender apps come and go next to OBS, but not next to a given input
+    if options.input.is_none() {
+        match net::listen(&options.senders, events.sender()) {
+            Ok(peer) => {
+                println!("[sender] waiting on {}", options.senders);
+                relay.peer = Some(peer);
+            }
+            Err(e) => eprintln!("[sender] can't wait on {}: {e}", options.senders),
+        }
+    }
     let address = options.input.as_deref().unwrap_or(&options.listen);
     while !stopping() {
         println!("[source] waiting on {address}");
-        let source = Source::start(options)?;
-        relay.pump(&source)?;
+        let source = Source::start(options, events.sender())?;
+        relay.pump(&events)?;
         if stopping() {
             source.finish(true);
             break;
@@ -82,6 +99,11 @@ struct Relay<'a> {
     need_keyframe: bool,
     max_backlog: usize,
     stats: Stats,
+    skipped: u32,
+    /// The sender app, when they are being listened for
+    peer: Option<Arc<Peer>>,
+    told: Option<(State, Instant)>,
+    asked_for_keyframe: Option<Instant>,
 }
 
 impl<'a> Relay<'a> {
@@ -97,11 +119,15 @@ impl<'a> Relay<'a> {
             // Half a second of pictures
             max_backlog: ((options.fps / 2.0) as usize).max(2),
             stats: Stats::new(counters),
+            skipped: 0,
+            peer: None,
+            told: None,
+            asked_for_keyframe: None,
         }
     }
 
-    /// Feeds the goggles from `source` until it ends or we are told to stop
-    fn pump(&mut self, source: &Source) -> Result<()> {
+    /// Feeds the goggles until ffmpeg's input ends or we are told to stop
+    fn pump(&mut self, source: &Events) -> Result<()> {
         self.queue.clear();
         self.need_keyframe = true;
         let mut ended = false;
@@ -115,6 +141,12 @@ impl<'a> Relay<'a> {
             while let Some(arrived) = event {
                 match arrived {
                     Event::Items(items) => self.take(items),
+                    Event::Reset => {
+                        self.queue.clear();
+                        self.need_keyframe = true;
+                        // So a stream with the same faults hears of them again
+                        self.conformer = Conformer::new();
+                    }
                     Event::Ended => ended = true,
                 }
                 event = source.pending();
@@ -126,9 +158,46 @@ impl<'a> Relay<'a> {
                 eprintln!("[goggles] lost them ({e}), reconnecting");
                 self.reconnect_at = Some(Instant::now() + RECONNECT_PAUSE);
             }
+            self.tell_sender();
             self.stats.report(&self.session);
         }
         Ok(())
+    }
+
+    /// What a sender app is owed: what is wrong with its stream, how
+    /// things stand with the goggles, and a request for a keyframe when
+    /// they could show one now. The last is what spares it sending
+    /// keyframes all the time
+    fn tell_sender(&mut self) {
+        let complaints = self.conformer.take_complaints();
+        let Some(peer) = &self.peer else {
+            return;
+        };
+        for (fatal, text) in complaints {
+            let level = if fatal { Level::Fatal } else { Level::Warning };
+            peer.notice(level, &text);
+        }
+        let state = if self.reconnect_at.is_some() || !self.counters.heard() {
+            State::NoGoggles
+        } else if self.session.is_showing() {
+            State::Showing
+        } else {
+            State::Waiting
+        };
+        let due = self
+            .told
+            .is_none_or(|(last, at)| last != state || at.elapsed() >= STATUS_EVERY);
+        if due {
+            peer.status(state, self.session.pictures() as u32, self.skipped);
+            self.told = Some((state, Instant::now()));
+        }
+        let asked_lately = self
+            .asked_for_keyframe
+            .is_some_and(|at| at.elapsed() < KEYFRAME_ASK_EVERY);
+        if self.need_keyframe && state == State::Showing && !asked_lately {
+            peer.need_keyframe();
+            self.asked_for_keyframe = Some(Instant::now());
+        }
     }
 
     fn feed(&mut self) -> io::Result<()> {
@@ -172,6 +241,7 @@ impl<'a> Relay<'a> {
         self.queue.drain(..cut.skip);
         self.need_keyframe |= cut.need_keyframe;
         self.stats.skipped(cut.skip);
+        self.skipped = self.skipped.wrapping_add(cut.skip as u32);
     }
 
     fn send_queued(&mut self) -> io::Result<()> {

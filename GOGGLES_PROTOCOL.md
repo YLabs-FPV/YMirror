@@ -270,12 +270,15 @@ bframes=0 ref=1 slices=1 sliced-threads=0 weightp=0 psy=0 chroma-qp-offset=0
 aud=0 repeat-headers=1 scenecut=0 deblock=0:0 cabac=1 8x8dct=1
 ```
 
-**B. Send your encoder's own SPS/PPS unchanged (unverified)** — worth trying first
-on Android, because DJI's SPS/PPS above came from a phone's hardware encoder in the
-first place. An early x264 test with its own parameter sets gave a black screen, but
-that stream also broke other rules in this section, so it is not known whether the
-goggles need DJI's exact SPS/PPS or just a stream of the same shape. If B gives a
-black screen, fall back to A.
+**B. Send your encoder's own SPS/PPS unchanged** — confirmed on hardware for four
+encoders: x264 with the settings above, NVENC (RTX 4070), whose SPS declares 2
+reference frames, carries VUI and differs from DJI's in most fields,
+VideoToolbox (M3, `pic_order_cnt_type = 0`) and MediaCodec (Pixel 6). Only SEI
+and the other extra NAL units were stripped; SPS, PPS and slices went out
+untouched. So the goggles do not need DJI's exact
+parameter sets. Which of the rules at the top of this section still hold in this
+mode is not known: all four streams were High profile, CABAC, one slice per picture,
+no B-frames, and predicted only from the previous picture. Stay within that.
 
 For Android `MediaCodec`: request AVC High profile, 1920×1080, 60 fps, CBR, no
 B-frames (`KEY_MAX_B_FRAMES = 0`), a long I-frame interval (5–10 s is fine — the USB
@@ -317,6 +320,6 @@ Practical notes from the Pi version:
 ## 8. Known gaps
 
 - The AOA identification strings and the Android side in general (§2).
-- Whether the goggles require DJI's exact SPS/PPS (§6.1 B).
+- Which stream rules still apply when the encoder's own SPS/PPS are sent (§6.1 B).
 - A proper "leave simulator mode" command (§5); today the exit is "stop pinging".
 - Audio: none seen in this path.

@@ -12,6 +12,8 @@ pub struct Sps {
     /// Bits in a slice's frame_num
     pub frame_num_bits: u32,
     pub poc_type: u32,
+    /// Bits in a slice's pic_order_cnt_lsb, which only type 0 has
+    pub poc_lsb_bits: u32,
     pub ref_frames: u32,
     /// Picture size in macroblocks
     pub width: u32,
@@ -41,10 +43,8 @@ impl Sps {
         sps.frame_num_bits = r.ue()? + 4;
         sps.poc_type = r.ue()?;
         match sps.poc_type {
-            0 => {
-                r.ue()?;
-            }
-            // Its fields aren't worth reading: only type 2 is acceptable
+            0 => sps.poc_lsb_bits = r.ue()? + 4,
+            // Its fields aren't worth reading: type 1 isn't acceptable
             1 => return Ok(sps),
             _ => {}
         }
@@ -61,6 +61,8 @@ impl Sps {
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Pps {
     pub cabac: bool,
+    /// Slice headers carry a second picture order field
+    pub bottom_field_poc: bool,
     /// References a P slice uses unless its header says otherwise
     pub default_refs: u32,
     pub weighted_pred: bool,
@@ -80,7 +82,7 @@ impl Pps {
         r.ue()?;
         r.ue()?;
         let cabac = r.bit()? == 1;
-        r.bit()?;
+        let bottom_field_poc = r.bit()? == 1;
         r.ue()?;
         let default_refs = r.ue()? + 1;
         r.ue()?;
@@ -91,6 +93,7 @@ impl Pps {
         let chroma_qp_offset = r.se()?;
         let mut pps = Self {
             cabac,
+            bottom_field_poc,
             default_refs,
             weighted_pred,
             init_qp,
@@ -124,9 +127,12 @@ pub struct Verdict {
 /// depends on has to match what the goggles will assume
 pub fn compare(sps: &Sps, pps: &Pps, dji_sps: &Sps, dji_pps: &Pps) -> Verdict {
     let mut v = Verdict::default();
-    if sps.poc_type != dji_sps.poc_type {
+    // The goggles' type works the order out from the frame numbers. Type 0
+    // spells it out in each slice, which can be left out as long as
+    // pictures are shown in the order they are sent
+    if sps.poc_type == 1 || (sps.poc_type == 0 && pps.bottom_field_poc) {
         v.fatal
-            .push("it has B-frames or a different picture order: set bframes=0".into());
+            .push("its picture order can't be expressed for the goggles: set bframes=0".into());
         return v;
     }
     if (sps.width, sps.height) != (dji_sps.width, dji_sps.height) || !sps.progressive {
@@ -138,10 +144,12 @@ pub fn compare(sps: &Sps, pps: &Pps, dji_sps: &Sps, dji_pps: &Pps) -> Verdict {
             dji_sps.height * 16
         ));
     }
-    if sps.ref_frames > dji_sps.ref_frames {
+    // An encoder may keep more than it uses, as NVENC does. What counts
+    // is how many a slice predicts from, which each slice is checked for
+    if pps.default_refs > dji_sps.ref_frames {
         v.fatal.push(format!(
-            "{} reference frames, the goggles keep {}: set ref=1",
-            sps.ref_frames, dji_sps.ref_frames
+            "pictures use {} reference frames, the goggles keep {}: set ref=1",
+            pps.default_refs, dji_sps.ref_frames
         ));
     }
     if pps.cabac != dji_pps.cabac {

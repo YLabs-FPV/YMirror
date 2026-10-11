@@ -61,9 +61,14 @@ impl Rewrite<'_> {
         // Types 5 to 9 mean the same as 0 to 4, plus a promise about the
         // rest of the picture that the goggles' encoder never makes
         let slice_type = r.ue()? % 5;
+        ensure!(slice_type != 1, "a B-frame: set bframes=0");
         let pps_id = r.ue()?;
         let frame_num = r.bits(self.sps.frame_num_bits)?;
         let idr_pic_id = if is_idr { Some(r.ue()?) } else { None };
+        // The goggles work the picture order out from frame_num
+        if self.sps.poc_type == 0 {
+            r.bits(self.sps.poc_lsb_bits)?;
+        }
 
         let is_p = slice_type == 0 || slice_type == 3;
         let (mut ref_override, mut reordering) = (None, None);
@@ -71,6 +76,11 @@ impl Rewrite<'_> {
             let count = if r.bit()? == 1 { Some(r.ue()?) } else { None };
             ref_override = Some(count);
             reordering = Some(read_reordering(r)?);
+            let refs = count.map_or(self.pps.default_refs, |minus1| minus1 + 1);
+            ensure!(
+                refs <= self.dji_sps.ref_frames,
+                "predicted from {refs} reference frames: set ref=1"
+            );
             if self.pps.weighted_pred {
                 let refs = count.map_or(self.pps.default_refs, |minus1| minus1 + 1);
                 skip_weights(r, refs)?;
@@ -86,6 +96,15 @@ impl Rewrite<'_> {
                 marking_operations = read_marking(r)?;
             }
         }
+
+        // An encoder that keeps more frames than the goggles could reach
+        // for one they have already dropped
+        let reaches_back = reordering.as_ref().is_some_and(|codes| !codes.is_empty())
+            || !marking_operations.is_empty();
+        ensure!(
+            self.sps.ref_frames <= self.dji_sps.ref_frames || !reaches_back,
+            "manages more reference frames than the goggles keep: set ref=1"
+        );
 
         let has_cabac_init = self.pps.cabac && slice_type != 2 && slice_type != 4;
         let cabac_init = if has_cabac_init { Some(r.ue()?) } else { None };
