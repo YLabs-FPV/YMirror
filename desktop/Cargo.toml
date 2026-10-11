@@ -1,0 +1,17 @@
+[package]
+name = "ymirror-send"
+version = "0.1.0"
+edition = "2024"
+description = "Captures a screen and sends it as H.264 to ymirror on the Pi"
+
+[lib]
+name = "ymirror_send"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ymirror-send"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+ctrlc = "3"

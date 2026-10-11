@@ -33,8 +33,40 @@ description = "Check the bridge's formatting"
 dir = "bridge"
 run = "cargo fmt --check"
 
+# --- Desktop ---
+
+[tasks."desktop:build"]
+description = "Build the desktop sender's release binaries (desktop/target/release)"
+dir = "desktop"
+run = "cargo build --release"
+
+[tasks."desktop:run"]
+description = "Build and run the desktop sender; arguments after -- are passed on"
+dir = "desktop"
+run = "cargo run --release --"
+
+[tasks."desktop:test"]
+description = "Run the desktop sender's tests"
+dir = "desktop"
+run = "cargo test"
+
+[tasks."desktop:lint"]
+description = "Lint the desktop sender with clippy"
+dir = "desktop"
+run = "cargo clippy --all-targets -- -D warnings"
+
+[tasks."desktop:fmt"]
+description = "Format the desktop sender"
+dir = "desktop"
+run = "cargo fmt"
+
+[tasks."desktop:fmt-check"]
+description = "Check the desktop sender's formatting"
+dir = "desktop"
+run = "cargo fmt --check"
+
 # --- All ---
 
 [tasks.lint]
 description = "Run all linters and checks"
-depends = ["bridge:lint", "bridge:fmt-check"]
+depends = ["bridge:lint", "bridge:fmt-check", "desktop:lint", "desktop:fmt-check"]

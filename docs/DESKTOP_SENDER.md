@@ -1,7 +1,7 @@
-# ymirror desktop sender — brief for the implementer
+# YMirror desktop sender — brief for the implementer
 
 You are building a desktop program that captures a screen, encodes it as H.264
-with the machine's hardware encoder and sends it over the network to **ymirror**,
+with the machine's hardware encoder and sends it over the network to **YMirror**,
 a program on a Raspberry Pi that feeds it into DJI Goggles Integra over USB.
 Today that job is done by OBS streaming RTMP to the Pi; this replaces OBS.
 
@@ -13,7 +13,7 @@ rather than changing it, because an Android app is built to the same document.
 
 - Rust. Windows and macOS are required, Linux is welcome.
 - Machines with a discrete GPU and machines with only an integrated one.
-- Lives in a new directory `desktop/` of the ymirror repository, as a Cargo
+- Lives in a new directory `desktop/` of the YMirror repository, as a Cargo
   package of its own with its own `Cargo.lock`, the way `bridge/` is. There is
   no workspace at the root: `bridge/` is the Pi program, it only builds on
   Linux and is being worked on separately. The Android app will go in
@@ -23,7 +23,12 @@ rather than changing it, because an Android app is built to the same document.
   `mise.toml`, shaped like the `bridge:` ones and added to the `lint` task's
   `depends`; and add `desktop/Cargo.toml` to `rust-analyzer.linkedProjects` in
   `.vscode/settings.json`.
-- First a command-line program. A tray icon or small window comes later (§7).
+- First a command-line program. The UI comes later (§7) and is decided: Tauri 2
+  with Svelte 5, TypeScript and Tailwind, the stack of the owner's other
+  project. So build the sender as a library with the command line as a thin
+  front end on it; the Tauri app will be a second front end on the same
+  library. The library reports status through events or a channel, never by
+  printing.
 
 Development hardware: a Windows PC (i5-11400 with UHD 730 graphics, RTX 4070)
 and a MacBook Air M3.
@@ -34,21 +39,21 @@ The goggles' decoder is strict. The Pi rewrites slice headers and replaces the
 parameter sets with the ones the goggles expect, but it cannot change the
 picture data, so the encoder has to be configured to match:
 
-| Requirement | Why |
-|---|---|
-| 1920×1080, progressive, 4:2:0 8-bit | fixed by the goggles |
-| 60 fps (30 probably works) | |
-| High profile, CABAC | picture data is parsed as such |
-| 8×8 transform enabled | same |
-| exactly 1 reference frame | more and the picture freezes after the first frame |
-| no B-frames | |
-| one slice per picture | |
-| no weighted prediction | P-frames smear otherwise |
-| chroma QP offsets 0 | colours drift otherwise |
-| deblocking filter on, with offsets 0 | the offsets are dropped by the Pi |
-| no scaling matrices, no constrained intra prediction | |
-| SPS and PPS in front of every keyframe | `LINK_PROTOCOL.md` |
-| 1.5–9 Mbps | the range known to work |
+| Requirement                                          | Why                                                |
+| ---------------------------------------------------- | -------------------------------------------------- |
+| 1920×1080, progressive, 4:2:0 8-bit                  | fixed by the goggles                               |
+| 60 fps (30 probably works)                           |                                                    |
+| High profile, CABAC                                  | picture data is parsed as such                     |
+| 8×8 transform enabled                                | same                                               |
+| exactly 1 reference frame                            | more and the picture freezes after the first frame |
+| no B-frames                                          |                                                    |
+| one slice per picture                                |                                                    |
+| no weighted prediction                               | P-frames smear otherwise                           |
+| chroma QP offsets 0                                  | colours drift otherwise                            |
+| deblocking filter on, with offsets 0                 | the offsets are dropped by the Pi                  |
+| no scaling matrices, no constrained intra prediction |                                                    |
+| SPS and PPS in front of every keyframe               | `LINK_PROTOCOL.md`                                 |
+| 1.5–9 Mbps                                           | the range known to work                            |
 
 Two things the Pi tolerates, because the first hardware encoders tested do them:
 an SPS that declares more reference frames than are used (NVENC declares 2), as
@@ -78,7 +83,8 @@ desktop/
     link        LINK_PROTOCOL.md: messages, connection, reconnecting
     backend     capture + encode behind one trait
     sender      ties them together: dropping, keyframes, bitrate
-    cli
+    lib.rs      all of the above, with no printing and no argument parsing
+    main.rs     the command line: arguments in, the library's events printed
 ```
 
 The trait every backend implements, in spirit:
@@ -143,7 +149,7 @@ is a 130-line FLV reader you can copy into `desktop/` and adapt. In short:
   Duplication, frames on the GPU). For encoders that need system memory or a
   different size add `hwdownload,format=bgra,scale=1920:1080,format=nv12`.
 - macOS: `-f avfoundation -framerate 60 -capture_cursor 1 -pixel_format nv12
-  -i "<screen device index>:none"`, scaled to 1920×1080. Needs the Screen
+-i "<screen device index>:none"`, scaled to 1920×1080. Needs the Screen
   Recording permission.
 - Linux: `x11grab` or `kmsgrab`; Wayland needs PipeWire and can wait.
 
@@ -221,10 +227,11 @@ ymirror-send [options]
    file validated on the Pi.
 3. **ffmpeg backend on macOS** with VideoToolbox.
 4. **Robustness:** dropping under a stalled socket, reconnecting, clean exit.
-5. **Against the real Pi**, once its listener exists. Measure latency.
+5. **Against the real Pi.** Measure latency.
 6. mDNS discovery of `_ymirror._tcp`; bitrate adaptation.
-7. A tray icon or small window: display, Pi, encoder, bitrate, start/stop, the
-   Pi's status.
+7. **The Tauri app:** a tray icon and a small window with display, Pi, encoder,
+   bitrate, start/stop and the Pi's status and notices. Closing the window
+   leaves the tray icon and the stream running.
 8. **Native backends**, which is where low latency and keyframes on demand come
    from: Windows Graphics Capture + Media Foundation hardware encoders (one API
    for Nvidia, AMD and Intel), ScreenCaptureKit + VideoToolbox on macOS. Do not
