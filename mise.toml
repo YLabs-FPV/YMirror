@@ -1,0 +1,22 @@
+[tools]
+rust = { version = "1.95.0", components = "rustfmt,clippy" }
+
+[tasks.build]
+description = "Build the release binary (target/release/ymirror)"
+run = "cargo build --release"
+
+[tasks.start]
+description = "Build and run it; arguments after -- are passed on"
+run = "cargo run --release --"
+
+[tasks.test]
+description = "Run the tests"
+run = "cargo test"
+
+[tasks.lint]
+description = "Lint with clippy and check the formatting"
+run = ["cargo clippy --all-targets -- -D warnings", "cargo fmt --check"]
+
+[tasks.fmt]
+description = "Format the code"
+run = "cargo fmt"
