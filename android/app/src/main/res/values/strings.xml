@@ -1,0 +1,49 @@
+<resources>
+    <string name="app_name" translatable="false">YMirror</string>
+    <string name="tagline_by_yarosfpv">by YarosFPV</string>
+
+    <string name="phase_idle">Idle</string>
+    <string name="phase_no_device">No goggles found</string>
+    <string name="phase_need_permission">Waiting for USB permission</string>
+    <string name="phase_connecting">Opening the goggles</string>
+    <string name="phase_handshaking">Handshaking with the goggles</string>
+    <string name="phase_in_simulator">Connected, starting video</string>
+    <string name="phase_error">Something went wrong</string>
+    <string name="label_casting">Casting</string>
+
+    <string name="action_start_casting">Start casting</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_show_log">Show log</string>
+    <string name="action_hide_log">Hide log</string>
+
+    <string name="field_goggles">Goggles</string>
+    <string name="field_firmware">Firmware</string>
+    <string name="field_showing_video">Showing video</string>
+    <string name="field_bitrate">Bitrate</string>
+    <string name="format_bitrate_mbps">%1$d Mbps</string>
+    <string name="field_encoding_mode">Encoding</string>
+    <string name="label_bitrate_mode_cbr" translatable="false">CBR</string>
+    <string name="label_bitrate_mode_vbr" translatable="false">VBR</string>
+    <string name="value_yes">yes</string>
+    <string name="value_not_yet">not yet</string>
+
+    <string name="hint_backgrounded">Your screen is on the goggles. Tap the YMirror notification to come back here.</string>
+
+    <string name="dialog_start_sim_title">Go to the virtual flight mode</string>
+    <string name="dialog_start_sim_body">On the goggles, open Menu → More → DJI Virtual Flight. Your screen will appear once you are in it.</string>
+    <string name="dialog_casting_started_title">Casting started</string>
+    <string name="dialog_casting_started_body">Put on your goggles. YMirror will move to the background.</string>
+
+    <string name="error_usb_permission_denied">USB permission denied</string>
+    <string name="error_capture_not_granted">screen capture not granted</string>
+    <string name="error_no_device">plug the phone into the goggles first</string>
+    <string name="error_missing_accessory_or_permission">missing accessory or capture permission</string>
+    <string name="error_open_failed">couldn\'t open the goggles</string>
+    <string name="error_capture_failed">couldn\'t get the screen capture</string>
+    <string name="error_cast_failed">the cast failed</string>
+
+    <string name="notification_text">Casting your screen to the goggles</string>
+
+    <string name="cd_github_repo">Open the GitHub repository</string>
+</resources>

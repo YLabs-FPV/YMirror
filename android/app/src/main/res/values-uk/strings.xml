@@ -1,0 +1,45 @@
+<resources>
+    <string name="phase_idle">Неактивно</string>
+    <string name="phase_no_device">Окуляри не знайдено</string>
+    <string name="phase_need_permission">Очікування дозволу USB</string>
+    <string name="phase_connecting">Підключення до окулярів</string>
+    <string name="phase_handshaking">Встановлення зв\'язку з окулярами</string>
+    <string name="phase_in_simulator">Підключено, запуск відео</string>
+    <string name="phase_error">Щось пішло не так</string>
+    <string name="label_casting">Транслюється</string>
+
+    <string name="action_start_casting">Почати трансляцію</string>
+    <string name="action_stop">Зупинити</string>
+    <string name="action_cancel">Скасувати</string>
+    <string name="action_show_log">Показати журнал</string>
+    <string name="action_hide_log">Сховати журнал</string>
+
+    <string name="field_goggles">Окуляри</string>
+    <string name="field_firmware">Прошивка</string>
+    <string name="field_showing_video">Показ відео</string>
+    <string name="field_bitrate">Бітрейт</string>
+    <string name="format_bitrate_mbps">%1$d Мбіт/с</string>
+    <string name="field_encoding_mode">Кодування</string>
+    <string name="value_yes">так</string>
+    <string name="value_not_yet">ще ні</string>
+
+    <string name="hint_backgrounded">Ваш екран показується на окулярах. Торкніться сповіщення YMirror, щоб повернутися сюди.</string>
+
+    <string name="dialog_start_sim_title">Перейдіть у режим віртуального польоту</string>
+    <string name="dialog_start_sim_body">На окулярах відкрийте Меню → Більше → DJI Virtual Flight. Ваш екран з\'явиться, щойно ви туди увійдете.</string>
+    <string name="dialog_casting_started_title">Трансляцію розпочато</string>
+    <string name="dialog_casting_started_body">Надягніть окуляри. YMirror перейде у фоновий режим.</string>
+
+    <string name="error_usb_permission_denied">Дозвіл USB відхилено</string>
+    <string name="error_capture_not_granted">захоплення екрана не надано</string>
+    <string name="error_no_device">спочатку підключіть телефон до окулярів</string>
+    <string name="error_missing_accessory_or_permission">відсутній аксесуар або дозвіл на захоплення</string>
+    <string name="error_open_failed">не вдалося підключитися до окулярів</string>
+    <string name="error_capture_failed">не вдалося отримати захоплення екрана</string>
+    <string name="error_cast_failed">трансляція не вдалася</string>
+
+    <string name="notification_text">Транслюється ваш екран на окуляри</string>
+
+    <string name="cd_github_repo">Відкрити репозиторій GitHub</string>
+    <string name="tagline_by_yarosfpv">від YarosFPV</string>
+</resources>
