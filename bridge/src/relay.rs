@@ -31,6 +31,8 @@ const RECONNECT_PAUSE: Duration = Duration::from_secs(2);
 const STATUS_EVERY: Duration = Duration::from_secs(1);
 /// Long enough for a keyframe asked for to get here before asking again
 const KEYFRAME_ASK_EVERY: Duration = Duration::from_millis(500);
+/// No video from any source for this long and the goggles are told to stop
+const IDLE_STOP: Duration = Duration::from_secs(5);
 
 /// Runs until Ctrl+C: one session with the goggles, and one source after
 /// another feeding it. A source going away doesn't end the session
@@ -104,6 +106,8 @@ struct Relay<'a> {
     peer: Option<Arc<Peer>>,
     told: Option<(State, Instant)>,
     asked_for_keyframe: Option<Instant>,
+    /// When a frame last arrived, from any source
+    last_frame: Option<Instant>,
 }
 
 impl<'a> Relay<'a> {
@@ -123,6 +127,7 @@ impl<'a> Relay<'a> {
             peer: None,
             told: None,
             asked_for_keyframe: None,
+            last_frame: None,
         }
     }
 
@@ -159,6 +164,7 @@ impl<'a> Relay<'a> {
                 }
                 event = source.pending();
             }
+            self.stop_if_idle();
             self.skip_backlog();
             if self.reconnect_at.is_some() {
                 self.reconnect();
@@ -213,6 +219,21 @@ impl<'a> Relay<'a> {
         self.session.keep_alive()
     }
 
+    /// Stops the goggles being pinged once nothing has fed them a frame for
+    /// `IDLE_STOP`
+    fn stop_if_idle(&mut self) {
+        if !self.session.is_started() {
+            return;
+        }
+        if self.last_frame.is_none_or(|at| at.elapsed() >= IDLE_STOP) {
+            self.session.stop();
+            println!(
+                "[goggles] no video for {}s, no longer pinging",
+                IDLE_STOP.as_secs()
+            );
+        }
+    }
+
     /// The port is dead for good once the goggles have gone off the bus,
     /// even after they are back: it takes opening again, and a session
     /// from the start. Until that works the video goes nowhere
@@ -238,7 +259,10 @@ impl<'a> Relay<'a> {
                 Item::Config { sps, pps } => {
                     self.conformer.set_params(sps.as_deref(), pps.as_deref())
                 }
-                Item::Frame(frame) => self.queue.push_back(frame),
+                Item::Frame(frame) => {
+                    self.last_frame = Some(Instant::now());
+                    self.queue.push_back(frame);
+                }
             }
         }
     }
