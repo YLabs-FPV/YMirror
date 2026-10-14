@@ -148,6 +148,14 @@ impl<'a> Relay<'a> {
                         self.conformer = Conformer::new();
                     }
                     Event::Ended => ended = true,
+                    Event::SenderGone => {
+                        // Doesn't end the pump: OBS (or a reconnecting
+                        // sender) can still feed it
+                        self.queue.clear();
+                        self.need_keyframe = true;
+                        self.session.stop();
+                        println!("[goggles] sender gone, no longer pinging");
+                    }
                 }
                 event = source.pending();
             }

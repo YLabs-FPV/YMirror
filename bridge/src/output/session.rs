@@ -63,6 +63,23 @@ impl Session {
         self.started.is_some()
     }
 
+    /// Ends the session without touching the port
+    pub fn stop(&mut self) {
+        self.control = Control::new();
+        self.started = None;
+        self.clock_base = 0;
+        self.last_timestamp = None;
+        self.packets = 0;
+        self.presence = if self.link.is_live() {
+            Presence::since(
+                self.replies.starts_accepted(),
+                self.replies.pings_answered(),
+            )
+        } else {
+            Presence::assumed()
+        };
+    }
+
     /// Whether the goggles are in their simulator and have agreed to show
     /// our video. Until then pictures are wasted on them, and the first
     /// one after has to be a keyframe
@@ -150,3 +167,7 @@ impl Session {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "session.test.rs"]
+mod tests;

@@ -16,6 +16,9 @@ pub enum Event {
     Reset,
     /// ffmpeg's input is over
     Ended,
+    /// A sender app's connection ended, after it had said Hello. Unlike
+    /// `Ended`, this doesn't restart the source
+    SenderGone,
 }
 
 /// Where everything that feeds the relay arrives, whichever way it came

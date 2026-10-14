@@ -77,14 +77,16 @@ impl Peer {
         connection.id
     }
 
-    fn close(&self, id: u64) {
+    /// Closes the connection if it is still the current one
+    fn close(&self, id: u64) -> bool {
         let mut connection = self.connection();
         if connection.id != id {
-            return;
+            return false;
         }
         if let Some(stream) = connection.stream.take() {
             let _ = stream.shutdown(Shutdown::Both);
         }
+        true
     }
 }
 
@@ -111,12 +113,20 @@ fn serve(mut stream: TcpStream, peer: &Peer, events: &Sender<Event>) -> io::Resu
     stream.set_read_timeout(Some(SILENCE))?;
     stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
     let id = peer.replace(stream.try_clone()?);
-    let result = read(&mut stream, peer, events);
-    peer.close(id);
+    let (greeted, result) = read(&mut stream, peer, events);
+    // Only the current connection's ending should stop the goggles being
+    // pinged — a connection already superseded by a newer one isn't why
+    // they'd go quiet
+    if peer.close(id) && greeted {
+        let _ = events.send(Event::SenderGone);
+    }
     result
 }
 
-fn read(stream: &mut TcpStream, peer: &Peer, events: &Sender<Event>) -> io::Result<()> {
+/// Reads until the connection ends, returning whether it ever said Hello —
+/// `serve` uses that to decide whether its ending is worth telling the
+/// relay about.
+fn read(stream: &mut TcpStream, peer: &Peer, events: &Sender<Event>) -> (bool, io::Result<()>) {
     let refuse = |reason: &str| {
         peer.notice(Level::Fatal, reason);
         Err(io::Error::other(reason.to_string()))
@@ -125,16 +135,19 @@ fn read(stream: &mut TcpStream, peer: &Peer, events: &Sender<Event>) -> io::Resu
     let mut greeted = false;
     let mut chunk = vec![0u8; 1 << 16];
     loop {
-        let n = stream.read(&mut chunk)?;
+        let n = match stream.read(&mut chunk) {
+            Ok(n) => n,
+            Err(e) => return (greeted, Err(e)),
+        };
         if n == 0 {
-            return Ok(());
+            return (greeted, Ok(()));
         }
         reader.push(&chunk[..n]);
         loop {
             let (kind, body) = match reader.next_message() {
                 Ok(Some(message)) => message,
                 Ok(None) => break,
-                Err(wire::TooLong) => return refuse("a message too long to be real"),
+                Err(wire::TooLong) => return (greeted, refuse("a message too long to be real")),
             };
             match kind {
                 wire::HELLO => match Hello::parse(&body) {
@@ -148,9 +161,9 @@ fn read(stream: &mut TcpStream, peer: &Peer, events: &Sender<Event>) -> io::Resu
                         // What was queued belongs to another stream
                         let _ = events.send(Event::Reset);
                     }
-                    Err(reason) => return refuse(&reason),
+                    Err(reason) => return (greeted, refuse(&reason)),
                 },
-                _ if !greeted => return refuse("not a ymirror sender"),
+                _ if !greeted => return (greeted, refuse("not a ymirror sender")),
                 wire::PICTURE => {
                     if let Some(frame) = wire::picture(&body) {
                         let _ = events.send(Event::Items(vec![Item::Frame(frame)]));
