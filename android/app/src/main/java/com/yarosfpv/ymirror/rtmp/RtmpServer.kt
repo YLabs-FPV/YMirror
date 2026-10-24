@@ -1,5 +1,6 @@
 package com.yarosfpv.ymirror.rtmp
 
+import java.io.BufferedInputStream
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -9,6 +10,8 @@ import java.net.SocketTimeoutException
 const val DEFAULT_RTMP_PORT = 1935
 
 private const val SILENCE_MS = 5000
+
+private const val WINDOW_ACK_SIZE = 1_000_000
 
 class RtmpServer(
     private val onPublish: (streamName: String) -> Unit,
@@ -77,10 +80,6 @@ class RtmpServer(
 
     private fun serve(socket: Socket) {
         val id = replace(socket)
-        // Tracked here, not by run()'s return value: an exception (the
-        // far more usual way this ends — the connection simply closing)
-        // would lose that value, the same bug LinkServer had with
-        // "greeted" before it tracked it this way too
         var published = false
         try {
             run(socket) { published = true }
@@ -94,7 +93,7 @@ class RtmpServer(
 
     private fun run(socket: Socket, onPublished: () -> Unit) {
         socket.tcpNoDelay = true
-        val input = socket.getInputStream()
+        val input = BufferedInputStream(socket.getInputStream(), 1 shl 16)
         val output = socket.getOutputStream()
 
         Handshake.server(input, output)
@@ -106,12 +105,17 @@ class RtmpServer(
         var streamId = 0.0
         var sps: ByteArray? = null
         var pps: ByteArray? = null
+        var acked = 0L
 
         while (true) {
             val message = try {
                 chunks.nextMessage()
             } catch (_: SocketTimeoutException) {
                 return
+            }
+            if (chunks.bytesRead - acked >= WINDOW_ACK_SIZE) {
+                writer.write(2, ChunkReader.TYPE_ACKNOWLEDGEMENT, 0, be32(chunks.bytesRead.toInt()))
+                acked = chunks.bytesRead
             }
             when (message.typeId) {
                 ChunkReader.TYPE_COMMAND_AMF0 -> {
@@ -120,12 +124,17 @@ class RtmpServer(
                     val transactionId = (args.getOrNull(1) as? Double) ?: 0.0
                     when (name) {
                         "connect" -> {
-                            writer.write(2, ChunkReader.TYPE_WINDOW_ACK_SIZE, 0, be32(5_000_000))
+                            writer.write(
+                                2,
+                                ChunkReader.TYPE_WINDOW_ACK_SIZE,
+                                0,
+                                be32(WINDOW_ACK_SIZE),
+                            )
                             writer.write(
                                 2,
                                 ChunkReader.TYPE_SET_PEER_BANDWIDTH,
                                 0,
-                                be32(5_000_000) + byteArrayOf(2)
+                                be32(WINDOW_ACK_SIZE) + byteArrayOf(2)
                             )
                             writer.write(2, ChunkReader.TYPE_USER_CONTROL, 0, be16(0) + be32(0))
                             writer.write(

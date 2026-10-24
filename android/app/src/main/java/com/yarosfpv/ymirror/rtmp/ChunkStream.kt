@@ -41,6 +41,11 @@ class ChunkReader(private val input: InputStream) {
     private val partial = HashMap<Int, ByteArray>()
     private val partialLength = HashMap<Int, Int>()
 
+    /** Raw bytes read off the wire so far, for the Acknowledgement a peer
+     * that respects its own Window Ack Size expects back */
+    var bytesRead = 0L
+        private set
+
     fun nextMessage(): RtmpMessage {
         while (true) {
             val (fmt, csid) = readBasicHeader()
@@ -124,11 +129,13 @@ class ChunkReader(private val input: InputStream) {
             check(n >= 0) { "connection ended mid-chunk" }
             read += n
         }
+        bytesRead += count
         return buf
     }
 
     companion object {
         const val TYPE_SET_CHUNK_SIZE = 1
+        const val TYPE_ACKNOWLEDGEMENT = 3
         const val TYPE_WINDOW_ACK_SIZE = 5
         const val TYPE_SET_PEER_BANDWIDTH = 6
         const val TYPE_USER_CONTROL = 4

@@ -67,7 +67,8 @@ private class FakeObs(private val socket: Socket) {
         writer.write(csid, ChunkReader.TYPE_COMMAND_AMF0, 0, w.build())
     }
 
-    fun sendVideo(streamId: Int, payload: ByteArray) {
+    fun sendVideo(streamId: Int, payload: ByteArray, chunkSize: Int = 128) {
+        writer.chunkSize = chunkSize
         writer.write(6, ChunkReader.TYPE_VIDEO, streamId, payload)
     }
 
@@ -133,6 +134,46 @@ class RtmpServerTest {
         }
 
         assertTrue("expected onPublisherGone after a clean disconnect", gone.poll(2, TimeUnit.SECONDS) != null)
+    }
+
+    @Test
+    fun a_sender_past_its_window_gets_an_acknowledgement_back() {
+        val server = RtmpServer(onPublish = {}, onPicture = {}, onPublisherGone = {})
+        this.server = server
+        val port = server.listen(0)
+
+        Socket("127.0.0.1", port).use { socket ->
+            val obs = FakeObs(socket)
+            obs.handshake()
+            val reader = ChunkReader(socket.getInputStream())
+
+            obs.sendCommand(3, "connect", 1.0, null)
+            obs.waitFor(reader, ChunkReader.TYPE_COMMAND_AMF0)
+            obs.sendCommand(3, "createStream", 2.0, null)
+            val created = obs.waitFor(reader, ChunkReader.TYPE_COMMAND_AMF0)
+            val streamId = (Amf0.decode(created.payload)[3] as Double).toInt()
+            obs.sendCommand(3, "publish", 3.0, null, "mystream", "live")
+            obs.waitFor(reader, ChunkReader.TYPE_COMMAND_AMF0)
+
+            // One NAL well past the Window Ack Size the server announced on
+            // connect, so a single message is enough to cross it
+            val nal = ByteArray(1_100_000).also { it[0] = 0x21 }
+            val length = nal.size
+            val lengthPrefix = byteArrayOf(
+                ((length ushr 24) and 0xFF).toByte(),
+                ((length ushr 16) and 0xFF).toByte(),
+                ((length ushr 8) and 0xFF).toByte(),
+                (length and 0xFF).toByte(),
+            )
+            val frame = byteArrayOf(0x17, 1, 0, 0, 0) + lengthPrefix + nal
+            obs.sendVideo(streamId, frame, chunkSize = 16384)
+
+            val ack = obs.waitFor(reader, ChunkReader.TYPE_ACKNOWLEDGEMENT)
+            val total = ((ack.payload[0].toInt() and 0xFF) shl 24) or
+                ((ack.payload[1].toInt() and 0xFF) shl 16) or
+                ((ack.payload[2].toInt() and 0xFF) shl 8) or (ack.payload[3].toInt() and 0xFF)
+            assertTrue("expected at least 1,000,000 bytes acked, got $total", total >= 1_000_000)
+        }
     }
 
     @Test

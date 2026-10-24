@@ -107,12 +107,14 @@ class BridgeService : Service() {
 
         val session = Session(send = { link.send(it) }, counters = counters, live = true)
         this.session = session
+        session.start()
+        lastPictureAt = SystemClock.elapsedRealtime()
 
         val server = LinkServer(
             onHello = { hello ->
                 CastState.log(
                     "${hello.name.ifBlank { "a sender" }} connected: " +
-                        "${hello.width}x${hello.height} at ${hello.fps} fps",
+                            "${hello.width}x${hello.height} at ${hello.fps} fps",
                 )
                 onSenderConnected(hello.name.ifBlank { "desktop client" })
             },
@@ -127,11 +129,6 @@ class BridgeService : Service() {
             return
         }
 
-        // A second, independent source: pointing OBS at this instead of
-        // the desktop client tells whether a problem is in the client or
-        // in this phone's own goggles pipeline. Not fatal if it can't
-        // listen (some other app already on 1935, say) — the app's own
-        // protocol above still works fine without it
         val rtmp = RtmpServer(
             onPublish = { streamName ->
                 CastState.log("OBS connected, publishing \"$streamName\"")
@@ -173,9 +170,7 @@ class BridgeService : Service() {
                 }
 
                 val now = SystemClock.elapsedRealtime()
-                // Stop pinging once nothing has fed a picture for a while —
-                // the same thing a sender disconnecting does, but for one
-                // that goes quiet without ever saying so
+                // Stop pinging once nothing has fed a picture for a while
                 if (session.isStarted() && now - lastPictureAt >= IDLE_STOP_MS) {
                     session.stop()
                     CastState.log("no video for ${IDLE_STOP_MS / 1000}s, no longer pinging")
@@ -225,26 +220,22 @@ class BridgeService : Service() {
         }
     }
 
-    /** A sender (either kind) has said hello: whatever was true of the
-     * last one no longer applies. */
     private fun onSenderConnected(name: String) {
         needKeyframe = true
         warnedSlices = false
         lastPictureAt = SystemClock.elapsedRealtime()
+        // Idle-stop may have stopped pinging if this one took a while to
+        // show up; resume rather than wait for its first keyframe too
+        session?.let { if (!it.isStarted()) it.start() }
         CastState.set { it.copy(senderName = name) }
     }
 
-    /** A greeted sender's connection ended, or nothing fed a picture for
-     * too long — stop pinging the same way either one does. */
     private fun onSenderGone(session: Session) {
         CastState.log("sender gone, no longer pinging")
         session.stop()
         CastState.set { it.copy(senderName = "", inSimulator = false) }
     }
 
-    /** One access unit from a sender (either kind): filtered to what the
-     * goggles' decoder takes, gated the same way the Pi's `send_queued`
-     * gates it. */
     private fun onPicture(session: Session, nals: List<ByteArray>) {
         lastPictureAt = SystemClock.elapsedRealtime()
         if (!warnedSlices && AccessUnit.sliceCount(nals) > 1) {
@@ -255,10 +246,6 @@ class BridgeService : Service() {
         }
         val (bytes, keyframe) = AccessUnit.build(nals) ?: return
         if (needKeyframe && !keyframe) return
-        if (!session.isStarted()) {
-            session.start()
-            CastState.log("first keyframe, session started")
-        }
         if (!session.isShowing()) {
             needKeyframe = true
             return
@@ -354,8 +341,6 @@ class BridgeService : Service() {
             intent?.getParcelableExtra(EXTRA_ACCESSORY)
         }
 
-    /** This phone's own address on whatever network it's reachable on —
-     * what the user types into the desktop client's "Pi" field. */
     private fun localAddress(): String? = try {
         NetworkInterface.getNetworkInterfaces().asSequence()
             .filter { it.isUp && !it.isLoopback }
@@ -369,10 +354,6 @@ class BridgeService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 2
-        // Generous: a WiFi sender (OBS in particular) can stall for a
-        // couple of seconds without actually being gone, and tearing the
-        // session down on a brief stall forces a fresh keyframe wait that
-        // looks just like extra latency
         private const val IDLE_STOP_MS = 10000L
         private const val STATUS_EVERY_MS = 1000L
         private const val KEYFRAME_ASK_EVERY_MS = 500L
