@@ -65,13 +65,53 @@ description = "Check the desktop sender's formatting"
 dir = "desktop"
 run = "cargo fmt --check"
 
+# --- Desktop UI (Tauri) ---
+
+[tasks."desktop:ui:install"]
+description = "Install the desktop UI's pnpm dependencies"
+dir = "desktop/ui"
+run = "pnpm install"
+
+[tasks."desktop:ui:dev"]
+description = "Run the desktop UI (Tauri app) in development mode"
+dir = "desktop/ui"
+run = "pnpm tauri dev"
+
+[tasks."desktop:ui:build"]
+description = "Build the desktop UI's release bundle"
+dir = "desktop/ui"
+run = "pnpm tauri build"
+
+[tasks."desktop:ui:check"]
+description = "Type-check the desktop UI's frontend"
+dir = "desktop/ui"
+run = "pnpm check"
+
+[tasks."desktop:ui:lint"]
+description = "Lint the desktop UI's Tauri backend with clippy"
+dir = "desktop/ui/src-tauri"
+run = "cargo clippy --all-targets -- -D warnings"
+
+[tasks."desktop:ui:fmt"]
+description = "Format the desktop UI (frontend and Tauri backend)"
+dir = "desktop/ui"
+run = "pnpm format && cargo fmt --manifest-path src-tauri/Cargo.toml"
+
+[tasks."desktop:ui:fmt-check"]
+description = "Check the desktop UI's formatting (frontend and Tauri backend)"
+dir = "desktop/ui"
+run = "pnpm format:check && cargo fmt --manifest-path src-tauri/Cargo.toml --check"
+
 # --- All ---
 
 [tasks.lint]
 description = "Run all linters and checks"
 depends = [
-    "bridge:lint",
-    "bridge:fmt-check",
-    "desktop:lint",
-    "desktop:fmt-check",
+  "bridge:lint",
+  "bridge:fmt-check",
+  "desktop:lint",
+  "desktop:fmt-check",
+  "desktop:ui:check",
+  "desktop:ui:lint",
+  "desktop:ui:fmt-check",
 ]
