@@ -11,7 +11,7 @@ run = "cargo build --release"
 [tasks."bridge:run"]
 description = "Build and run the bridge; arguments after -- are passed on"
 dir = "bridge"
-run = "cargo run --release --"
+run = ["cargo build", "sudo -E target/debug/ymirror"]
 
 [tasks."bridge:test"]
 description = "Run the bridge's tests"
@@ -69,4 +69,9 @@ run = "cargo fmt --check"
 
 [tasks.lint]
 description = "Run all linters and checks"
-depends = ["bridge:lint", "bridge:fmt-check", "desktop:lint", "desktop:fmt-check"]
+depends = [
+    "bridge:lint",
+    "bridge:fmt-check",
+    "desktop:lint",
+    "desktop:fmt-check",
+]
