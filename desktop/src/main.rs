@@ -10,7 +10,7 @@ use std::thread;
 
 use anyhow::{Result, bail};
 
-use ymirror_send::{Encoder, Event, Level, Settings, State, run};
+use ymirror_send::{Encoder, Event, Level, RateControl, Settings, State, run};
 
 const HELP: &str = "\
 Usage: ymirror-send [options]
@@ -19,6 +19,7 @@ Usage: ymirror-send [options]
   --display <n>        which screen (0, the primary one)
   --encoder <name>     auto, x264, nvenc, qsv, videotoolbox (auto)
   --bitrate <mbps>     (6)
+  --rate-control <rc>  cbr, vbr (cbr)
   --fps <n>            (60)
   --name <text>        how this sender names itself to the Pi (the host name)
   --play <file.flv>    replay a prepared FLV file instead of capturing a screen
@@ -33,6 +34,7 @@ struct Args {
     display: u32,
     encoder: Encoder,
     bitrate_mbps: f64,
+    rate_control: RateControl,
     fps: u16,
     name: String,
     play: Option<PathBuf>,
@@ -47,6 +49,7 @@ impl Default for Args {
             display: 0,
             encoder: Encoder::Auto,
             bitrate_mbps: 6.0,
+            rate_control: RateControl::Cbr,
             fps: 60,
             name: host_name(),
             play: None,
@@ -87,6 +90,7 @@ fn main() -> Result<()> {
         height: 1080,
         fps: args.fps,
         bitrate_bps: (args.bitrate_mbps * 1_000_000.0) as u32,
+        rate_control: args.rate_control,
         encoder: args.encoder,
         display: args.display,
         play: args.play,
@@ -185,6 +189,14 @@ fn parse(args: Vec<String>) -> Result<Args> {
                     "qsv" => Encoder::Qsv,
                     "videotoolbox" => Encoder::VideoToolbox,
                     _ => bail!("unknown encoder '{name}'"),
+                };
+            }
+            "--rate-control" => {
+                let name = value()?;
+                out.rate_control = match name.as_str() {
+                    "cbr" => RateControl::Cbr,
+                    "vbr" => RateControl::Vbr,
+                    _ => bail!("unknown rate control '{name}' (cbr or vbr)"),
                 };
             }
             _ => bail!("unknown option '{flag}'"),

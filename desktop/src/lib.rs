@@ -36,6 +36,14 @@ pub enum Encoder {
     VideoToolbox,
 }
 
+/// How the encoder is allowed to vary the bitrate around `bitrate_bps`.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum RateControl {
+    #[default]
+    Cbr,
+    Vbr,
+}
+
 /// Everything a run needs. The front end fills this in from its arguments.
 pub struct Settings {
     /// The Pi, as "host" or "host:port"; the port defaults to 9735
@@ -46,6 +54,7 @@ pub struct Settings {
     pub height: u16,
     pub fps: u16,
     pub bitrate_bps: u32,
+    pub rate_control: RateControl,
     pub encoder: Encoder,
     /// Which display to capture (ffmpeg's `ddagrab` output index)
     pub display: u32,

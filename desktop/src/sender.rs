@@ -107,7 +107,16 @@ fn session(
                 gate.sent(picture.keyframe);
                 last_write = Instant::now();
             }
-            // The socket broke: let the connection end and be retried
+            // The socket took too long, likely the Pi or goggles falling
+            // behind for a moment: drop this picture and keep the
+            // connection, same as the gate's own drops
+            Err(e) if crate::link::is_stall(&e) => {
+                gate.dropped();
+                backend.request_keyframe();
+                let _ = events.send(Event::Dropped);
+            }
+            // Anything else means the socket broke: let the connection end
+            // and be retried
             Err(_) => return Ok(()),
         }
     }

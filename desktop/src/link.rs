@@ -4,5 +4,5 @@
 pub mod connection;
 pub mod wire;
 
-pub use connection::{Link, PORT};
+pub use connection::{Link, PORT, is_stall};
 pub use wire::{Level, State};
