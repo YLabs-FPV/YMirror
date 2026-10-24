@@ -108,6 +108,8 @@ struct Relay<'a> {
     asked_for_keyframe: Option<Instant>,
     /// When a frame last arrived, from any source
     last_frame: Option<Instant>,
+    /// Set once ffmpeg's input ends, to stop `pump`'s own loop
+    ended: bool,
 }
 
 impl<'a> Relay<'a> {
@@ -128,6 +130,7 @@ impl<'a> Relay<'a> {
             told: None,
             asked_for_keyframe: None,
             last_frame: None,
+            ended: false,
         }
     }
 
@@ -135,40 +138,21 @@ impl<'a> Relay<'a> {
     fn pump(&mut self, source: &Events) -> Result<()> {
         self.queue.clear();
         self.need_keyframe = true;
-        let mut ended = false;
-        while !ended && !stopping() {
+        self.ended = false;
+        while !self.ended && !stopping() {
             let wait = match self.reconnect_at {
                 Some(_) => IDLE_POLL,
                 None => self.session.until_ping().unwrap_or(IDLE_POLL),
             };
-            let mut event = source.wait(wait.min(IDLE_POLL));
-            // Everything that has arrived, so a backlog shows as one
-            while let Some(arrived) = event {
-                match arrived {
-                    Event::Items(items) => self.take(items),
-                    Event::Reset => {
-                        self.queue.clear();
-                        self.need_keyframe = true;
-                        // So a stream with the same faults hears of them again
-                        self.conformer = Conformer::new();
-                    }
-                    Event::Ended => ended = true,
-                    Event::SenderGone => {
-                        // Doesn't end the pump: OBS (or a reconnecting
-                        // sender) can still feed it
-                        self.queue.clear();
-                        self.need_keyframe = true;
-                        self.session.stop();
-                        println!("[goggles] sender gone, no longer pinging");
-                    }
-                }
-                event = source.pending();
+            if let Some(event) = source.wait(wait.min(IDLE_POLL)) {
+                self.handle(event);
             }
+            self.drain_pending(source);
             self.stop_if_idle();
             self.skip_backlog();
             if self.reconnect_at.is_some() {
                 self.reconnect();
-            } else if let Err(e) = self.feed() {
+            } else if let Err(e) = self.feed(source) {
                 eprintln!("[goggles] lost them ({e}), reconnecting");
                 self.reconnect_at = Some(Instant::now() + RECONNECT_PAUSE);
             }
@@ -176,6 +160,34 @@ impl<'a> Relay<'a> {
             self.stats.report(&self.session);
         }
         Ok(())
+    }
+
+    /// Everything already waiting, so a backlog shows as one
+    fn drain_pending(&mut self, source: &Events) {
+        while let Some(event) = source.pending() {
+            self.handle(event);
+        }
+    }
+
+    fn handle(&mut self, event: Event) {
+        match event {
+            Event::Items(items) => self.take(items),
+            Event::Reset => {
+                self.queue.clear();
+                self.need_keyframe = true;
+                // So a stream with the same faults hears of them again
+                self.conformer = Conformer::new();
+            }
+            Event::Ended => self.ended = true,
+            Event::SenderGone => {
+                // Doesn't end the pump: OBS (or a reconnecting sender) can
+                // still feed it
+                self.queue.clear();
+                self.need_keyframe = true;
+                self.session.stop();
+                println!("[goggles] sender gone, no longer pinging");
+            }
+        }
     }
 
     /// What a sender app is owed: what is wrong with its stream, how
@@ -214,8 +226,8 @@ impl<'a> Relay<'a> {
         }
     }
 
-    fn feed(&mut self) -> io::Result<()> {
-        self.send_queued()?;
+    fn feed(&mut self, source: &Events) -> io::Result<()> {
+        self.send_queued(source)?;
         self.session.keep_alive()
     }
 
@@ -276,9 +288,11 @@ impl<'a> Relay<'a> {
         self.skipped = self.skipped.wrapping_add(cut.skip as u32);
     }
 
-    fn send_queued(&mut self) -> io::Result<()> {
+    fn send_queued(&mut self, source: &Events) -> io::Result<()> {
         // Checked between pictures: stopping never cuts one in half
-        while !stopping() {
+        while !stopping() && !self.ended {
+            self.drain_pending(source);
+            self.skip_backlog();
             let Some(frame) = self.queue.pop_front() else {
                 break;
             };
