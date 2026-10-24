@@ -6,19 +6,28 @@
     <string name="phase_no_device">No goggles found</string>
     <string name="phase_need_permission">Waiting for USB permission</string>
     <string name="phase_connecting">Opening the goggles</string>
+    <string name="phase_listening">Waiting for a sender</string>
     <string name="phase_handshaking">Handshaking with the goggles</string>
     <string name="phase_in_simulator">Connected, starting video</string>
     <string name="phase_error">Something went wrong</string>
     <string name="label_casting">Casting</string>
+    <string name="label_receiving">Receiving</string>
+
+    <string name="mode_cast_screen">Cast my screen</string>
+    <string name="mode_receive">Receive from desktop</string>
 
     <string name="action_start_casting">Start casting</string>
+    <string name="action_start_receiving">Start receiving</string>
     <string name="action_stop">Stop</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_dismiss">Dismiss</string>
     <string name="action_show_log">Show log</string>
     <string name="action_hide_log">Hide log</string>
 
     <string name="field_goggles">Goggles</string>
     <string name="field_firmware">Firmware</string>
+    <string name="field_listen_address">Listening on</string>
+    <string name="field_sender">Sender</string>
     <string name="field_showing_video">Showing video</string>
     <string name="field_bitrate">Bitrate</string>
     <string name="format_bitrate_mbps">%1$d Mbps</string>
@@ -32,6 +41,7 @@
 
     <string name="dialog_start_sim_title">Go to the virtual flight mode</string>
     <string name="dialog_start_sim_body">On the goggles, open Menu → More → DJI Virtual Flight. Your screen will appear once you are in it.</string>
+    <string name="dialog_start_sim_body_receive">On the goggles, open Menu → More → DJI Virtual Flight. The desktop\'s video will appear once you are in it.</string>
     <string name="dialog_casting_started_title">Casting started</string>
     <string name="dialog_casting_started_body">Put on your goggles. YMirror will move to the background.</string>
 
@@ -42,8 +52,10 @@
     <string name="error_open_failed">couldn\'t open the goggles</string>
     <string name="error_capture_failed">couldn\'t get the screen capture</string>
     <string name="error_cast_failed">the cast failed</string>
+    <string name="error_listen_failed">couldn\'t listen for a sender</string>
 
     <string name="notification_text">Casting your screen to the goggles</string>
+    <string name="notification_text_bridge">Receiving video for the goggles</string>
 
     <string name="cd_github_repo">Open the GitHub repository</string>
 </resources>

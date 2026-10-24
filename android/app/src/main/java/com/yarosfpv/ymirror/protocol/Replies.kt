@@ -12,6 +12,8 @@ class Counters {
     fun pingsAnswered(): Int = pingsAnswered.get()
     fun startsAccepted(): Int = startsAccepted.get()
 
+    fun heard(): Boolean = heard
+
     internal fun onPingAck() {
         pingsAnswered.incrementAndGet()
     }

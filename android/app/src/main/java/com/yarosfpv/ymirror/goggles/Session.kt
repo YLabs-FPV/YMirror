@@ -10,9 +10,9 @@ import com.yarosfpv.ymirror.protocol.Video
 class Session(
     private val send: (ByteArray) -> Unit,
     private val counters: Counters,
-    live: Boolean,
+    private val live: Boolean,
 ) {
-    private val control = Control()
+    private var control = Control()
     private var presence =
         if (live) Presence.since(counters.startsAccepted(), counters.pingsAnswered())
         else Presence.assumed()
@@ -24,8 +24,23 @@ class Session(
     private var pictures = 0L
 
     @Synchronized
+    fun isStarted(): Boolean = startedAt != null
+
+    @Synchronized
     fun isShowing(): Boolean = presence.showing()
-    
+
+    @Synchronized
+    fun stop() {
+        control = Control()
+        startedAt = null
+        clockBase = 0
+        lastTimestamp = null
+        packets = 0
+        presence =
+            if (live) Presence.since(counters.startsAccepted(), counters.pingsAnswered())
+            else Presence.assumed()
+    }
+
     @Synchronized
     fun start() {
         for (command in control.start()) {

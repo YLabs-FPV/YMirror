@@ -16,7 +16,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.yarosfpv.ymirror.goggles.BitrateMode
+import com.yarosfpv.ymirror.goggles.BridgeService
 import com.yarosfpv.ymirror.goggles.CastState
+import com.yarosfpv.ymirror.goggles.Mode
 import com.yarosfpv.ymirror.goggles.Phase
 import com.yarosfpv.ymirror.goggles.ScreenCastService
 import com.yarosfpv.ymirror.ui.GogglesScreen
@@ -34,7 +36,10 @@ class MainActivity : ComponentActivity() {
             val permitted = accessoryOf(intent)
             if (granted && permitted != null) {
                 accessory = permitted
-                requestCapture()
+                when (CastState.ui.value.mode) {
+                    Mode.CAST_SCREEN -> requestCapture()
+                    Mode.RECEIVE -> BridgeService.start(this@MainActivity, permitted)
+                }
             } else {
                 val message = getString(R.string.error_usb_permission_denied)
                 CastState.set { it.copy(phase = Phase.Error, error = message) }
@@ -53,7 +58,14 @@ class MainActivity : ComponentActivity() {
             if (result.resultCode == RESULT_OK && data != null && target != null) {
                 val uiState = CastState.ui.value
                 val bitRateBps = uiState.bitrateMbps * 1_000_000
-                ScreenCastService.start(this, target, result.resultCode, data, bitRateBps, uiState.bitrateMode)
+                ScreenCastService.start(
+                    this,
+                    target,
+                    result.resultCode,
+                    data,
+                    bitRateBps,
+                    uiState.bitrateMode
+                )
             } else {
                 val message = getString(R.string.error_capture_not_granted)
                 CastState.set { it.copy(phase = Phase.Idle, error = message) }
@@ -84,11 +96,12 @@ class MainActivity : ComponentActivity() {
             YMirrorTheme {
                 GogglesScreen(
                     state = CastState.ui.value,
-                    onStart = { startCast() },
-                    onStop = { ScreenCastService.stop(this) },
+                    onStart = { startSelected() },
+                    onStop = { stopSelected() },
                     onBackground = { moveTaskToBack(true) },
                     onBitrateChange = { mbps -> CastState.set { it.copy(bitrateMbps = mbps) } },
                     onBitrateModeChange = { mode: BitrateMode -> CastState.set { it.copy(bitrateMode = mode) } },
+                    onModeChange = { mode: Mode -> CastState.set { it.copy(mode = mode) } },
                 )
             }
         }
@@ -122,7 +135,7 @@ class MainActivity : ComponentActivity() {
                 state.copy(
                     attached = present != null,
                     phase = if (present != null) Phase.Idle else Phase.NoDevice,
-                    device = present?.let { "${it.manufacturer ?: "?"} ${it.model ?: "?"}".trim() }
+                    device = present?.let { "${it.manufacturer} ${it.model}".trim() }
                         ?: "",
                     error = null,
                 )
@@ -130,7 +143,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startCast() {
+    private fun startSelected() {
         val target = accessory ?: usbManager.accessoryList?.firstOrNull()
         if (target == null) {
             val message = getString(R.string.error_no_device)
@@ -142,12 +155,22 @@ class MainActivity : ComponentActivity() {
             notificationsLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
         if (usbManager.hasPermission(target)) {
-            requestCapture()
+            when (CastState.ui.value.mode) {
+                Mode.CAST_SCREEN -> requestCapture()
+                Mode.RECEIVE -> BridgeService.start(this, target)
+            }
         } else {
             CastState.set { it.copy(phase = Phase.NeedPermission) }
             val flags = PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             val intent = Intent(ACTION_USB_PERMISSION).setPackage(packageName)
             usbManager.requestPermission(target, PendingIntent.getBroadcast(this, 0, intent, flags))
+        }
+    }
+
+    private fun stopSelected() {
+        when (CastState.ui.value.mode) {
+            Mode.CAST_SCREEN -> ScreenCastService.stop(this)
+            Mode.RECEIVE -> BridgeService.stop(this)
         }
     }
 

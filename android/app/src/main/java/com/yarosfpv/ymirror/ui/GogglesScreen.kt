@@ -27,6 +27,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.yarosfpv.ymirror.R
 import com.yarosfpv.ymirror.goggles.BitrateMode
+import com.yarosfpv.ymirror.goggles.Mode
 import com.yarosfpv.ymirror.goggles.Phase
 import com.yarosfpv.ymirror.goggles.UiState
 import kotlinx.coroutines.delay
@@ -60,7 +64,7 @@ import kotlin.math.roundToInt
 private const val REPO_URL = "https://github.com/YLabs-FPV/YMirror"
 
 val Phase.isCasting: Boolean
-    get() = this == Phase.Connecting || this == Phase.Handshaking ||
+    get() = this == Phase.Connecting || this == Phase.Listening || this == Phase.Handshaking ||
             this == Phase.InSimulator || this == Phase.Streaming
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,9 +76,11 @@ fun GogglesScreen(
     onBackground: () -> Unit,
     onBitrateChange: (Int) -> Unit,
     onBitrateModeChange: (BitrateMode) -> Unit,
+    onModeChange: (Mode) -> Unit,
 ) {
     val casting = state.phase.isCasting
     val showing = state.inSimulator
+    val receiving = state.mode == Mode.RECEIVE
 
     var backgrounded by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(casting) { if (!casting) backgrounded = false }
@@ -88,6 +94,13 @@ fun GogglesScreen(
             needsSim = true
         }
     }
+
+    // Detecting "showing" relies on the goggles acking a start/ping, which
+    // isn't guaranteed to happen promptly (or at all, if it's actually
+    // already showing and the user just missed the window above) — so this
+    // must stay dismissible on its own, not just tied to onStop
+    var simDialogDismissed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(casting, showing) { simDialogDismissed = false }
 
     val context = LocalContext.current
 
@@ -140,9 +153,20 @@ fun GogglesScreen(
         ) {
             StatusCard(state)
 
+            ModeControl(mode = state.mode, enabled = !casting, onChange = onModeChange)
+
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = onStart, enabled = !casting && state.attached) {
-                    Text(stringResource(if (casting) R.string.label_casting else R.string.action_start_casting))
+                    Text(
+                        stringResource(
+                            when {
+                                casting && receiving -> R.string.label_receiving
+                                casting -> R.string.label_casting
+                                receiving -> R.string.action_start_receiving
+                                else -> R.string.action_start_casting
+                            },
+                        ),
+                    )
                 }
                 OutlinedButton(
                     onClick = onStop,
@@ -150,17 +174,19 @@ fun GogglesScreen(
                 ) { Text(stringResource(R.string.action_stop)) }
             }
 
-            BitrateControl(
-                mbps = state.bitrateMbps,
-                enabled = !casting,
-                onChange = onBitrateChange,
-            )
+            if (!receiving) {
+                BitrateControl(
+                    mbps = state.bitrateMbps,
+                    enabled = !casting,
+                    onChange = onBitrateChange,
+                )
 
-            EncodingModeControl(
-                mode = state.bitrateMode,
-                enabled = !casting,
-                onChange = onBitrateModeChange,
-            )
+                EncodingModeControl(
+                    mode = state.bitrateMode,
+                    enabled = !casting,
+                    onChange = onBitrateModeChange,
+                )
+            }
 
             if (casting && showing && backgrounded) {
                 Text(
@@ -174,17 +200,31 @@ fun GogglesScreen(
         }
     }
 
-    if (casting && !showing && needsSim) {
+    if (casting && !showing && needsSim && !simDialogDismissed) {
         AlertDialog(
-            onDismissRequest = {},
+            onDismissRequest = { simDialogDismissed = true },
             title = { Text(stringResource(R.string.dialog_start_sim_title)) },
-            text = { Text(stringResource(R.string.dialog_start_sim_body)) },
-            confirmButton = {},
+            text = {
+                Text(
+                    stringResource(
+                        if (receiving) R.string.dialog_start_sim_body_receive
+                        else R.string.dialog_start_sim_body,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { simDialogDismissed = true }) {
+                    Text(stringResource(R.string.action_dismiss))
+                }
+            },
             dismissButton = { TextButton(onClick = onStop) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 
-    if (casting && showing && !backgrounded) {
+    // Only casting the phone's own screen needs the app out of the way —
+    // receiving a desktop sender's video doesn't touch this phone's screen
+    // at all, so there's no reason to background it
+    if (casting && showing && !backgrounded && !receiving) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text(stringResource(R.string.dialog_casting_started_title)) },
@@ -215,7 +255,7 @@ private fun StatusCard(state: UiState) {
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    phaseText(state.phase),
+                    phaseText(state.phase, state.mode),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -238,6 +278,14 @@ private fun StatusCard(state: UiState) {
                 if (state.firmware.isNotEmpty()) Field(
                     stringResource(R.string.field_firmware),
                     state.firmware
+                )
+                if (state.mode == Mode.RECEIVE && state.listenAddress.isNotEmpty()) Field(
+                    stringResource(R.string.field_listen_address),
+                    state.listenAddress,
+                )
+                if (state.mode == Mode.RECEIVE && state.senderName.isNotEmpty()) Field(
+                    stringResource(R.string.field_sender),
+                    state.senderName,
                 )
                 Field(
                     stringResource(R.string.field_showing_video),
@@ -302,8 +350,31 @@ private fun BitrateControl(mbps: Int, enabled: Boolean, onChange: (Int) -> Unit)
 private const val MIN_BITRATE_MBPS = 4
 private const val MAX_BITRATE_MBPS = 50
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EncodingModeControl(mode: BitrateMode, enabled: Boolean, onChange: (BitrateMode) -> Unit) {
+private fun ModeControl(mode: Mode, enabled: Boolean, onChange: (Mode) -> Unit) {
+    val options = listOf(
+        Mode.CAST_SCREEN to R.string.mode_cast_screen,
+        Mode.RECEIVE to R.string.mode_receive,
+    )
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, (value, label) ->
+            SegmentedButton(
+                selected = mode == value,
+                onClick = { onChange(value) },
+                enabled = enabled,
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+            ) { Text(stringResource(label)) }
+        }
+    }
+}
+
+@Composable
+private fun EncodingModeControl(
+    mode: BitrateMode,
+    enabled: Boolean,
+    onChange: (BitrateMode) -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -315,7 +386,10 @@ private fun EncodingModeControl(mode: BitrateMode, enabled: Boolean, onChange: (
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.label_bitrate_mode_cbr), style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(R.string.label_bitrate_mode_cbr),
+                style = MaterialTheme.typography.bodySmall
+            )
             Spacer(Modifier.width(8.dp))
             Switch(
                 checked = mode == BitrateMode.VBR,
@@ -323,7 +397,10 @@ private fun EncodingModeControl(mode: BitrateMode, enabled: Boolean, onChange: (
                 enabled = enabled,
             )
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.label_bitrate_mode_vbr), style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(R.string.label_bitrate_mode_vbr),
+                style = MaterialTheme.typography.bodySmall
+            )
         }
     }
 }
@@ -343,21 +420,22 @@ private fun Field(label: String, value: String) {
 
 private fun statusColor(phase: Phase): Color = when (phase) {
     Phase.Streaming, Phase.InSimulator -> Color(0xFF2E7D32)
-    Phase.Connecting, Phase.Handshaking, Phase.NeedPermission -> Color(0xFFF9A825)
+    Phase.Connecting, Phase.Listening, Phase.Handshaking, Phase.NeedPermission -> Color(0xFFF9A825)
     Phase.Error -> Color(0xFFC62828)
     Phase.Idle, Phase.NoDevice -> Color(0xFF9E9E9E)
 }
 
 @Composable
-private fun phaseText(phase: Phase): String = stringResource(
+private fun phaseText(phase: Phase, mode: Mode): String = stringResource(
     when (phase) {
         Phase.Idle -> R.string.phase_idle
         Phase.NoDevice -> R.string.phase_no_device
         Phase.NeedPermission -> R.string.phase_need_permission
         Phase.Connecting -> R.string.phase_connecting
+        Phase.Listening -> R.string.phase_listening
         Phase.Handshaking -> R.string.phase_handshaking
         Phase.InSimulator -> R.string.phase_in_simulator
-        Phase.Streaming -> R.string.label_casting
+        Phase.Streaming -> if (mode == Mode.RECEIVE) R.string.label_receiving else R.string.label_casting
         Phase.Error -> R.string.phase_error
     }
 )
