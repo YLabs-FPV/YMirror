@@ -32,7 +32,7 @@ const STATUS_EVERY: Duration = Duration::from_secs(1);
 /// Long enough for a keyframe asked for to get here before asking again
 const KEYFRAME_ASK_EVERY: Duration = Duration::from_millis(500);
 /// No video from any source for this long and the goggles are told to stop
-const IDLE_STOP: Duration = Duration::from_secs(5);
+const IDLE_STOP: Duration = Duration::from_secs(10);
 
 /// Runs until Ctrl+C: one session with the goggles, and one source after
 /// another feeding it. A source going away doesn't end the session
