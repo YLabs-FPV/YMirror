@@ -1,38 +1,6 @@
 [tools]
 rust = { version = "1.95.0", components = "rustfmt,clippy" }
 
-# --- Bridge ---
-
-[tasks."bridge:build"]
-description = "Build the bridge's release binary (bridge/target/release/ymirror)"
-dir = "bridge"
-run = "cargo build --release"
-
-[tasks."bridge:run"]
-description = "Build and run the bridge; arguments after -- are passed on"
-dir = "bridge"
-run = ["cargo build", "sudo -E target/debug/ymirror"]
-
-[tasks."bridge:test"]
-description = "Run the bridge's tests"
-dir = "bridge"
-run = "cargo test"
-
-[tasks."bridge:lint"]
-description = "Lint the bridge with clippy"
-dir = "bridge"
-run = "cargo clippy --all-targets -- -D warnings"
-
-[tasks."bridge:fmt"]
-description = "Format the bridge"
-dir = "bridge"
-run = "cargo fmt"
-
-[tasks."bridge:fmt-check"]
-description = "Check the bridge's formatting"
-dir = "bridge"
-run = "cargo fmt --check"
-
 # --- Desktop ---
 
 [tasks."desktop:build"]
@@ -107,8 +75,6 @@ run = "pnpm format:check && cargo fmt --manifest-path src-tauri/Cargo.toml --che
 [tasks.lint]
 description = "Run all linters and checks"
 depends = [
-  "bridge:lint",
-  "bridge:fmt-check",
   "desktop:lint",
   "desktop:fmt-check",
   "desktop:ui:check",
