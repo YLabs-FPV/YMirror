@@ -1,5 +1,7 @@
 [tools]
 rust = { version = "1.95.0", components = "rustfmt,clippy" }
+node = "24"
+pnpm = "10"
 
 # --- Desktop ---
 
@@ -39,19 +41,25 @@ run = "cargo fmt --check"
 description = "Install the desktop UI's pnpm dependencies"
 dir = "desktop/ui"
 run = "pnpm install"
+# Skipped when node_modules is newer than the manifest and lockfile
+sources = ["package.json", "pnpm-lock.yaml"]
+outputs = ["node_modules/.modules.yaml"]
 
 [tasks."desktop:ui:dev"]
 description = "Run the desktop UI (Tauri app) in development mode"
+depends = ["desktop:ui:install"]
 dir = "desktop/ui"
 run = "pnpm tauri dev"
 
 [tasks."desktop:ui:build"]
 description = "Build the desktop UI's release bundle"
+depends = ["desktop:ui:install"]
 dir = "desktop/ui"
 run = "pnpm tauri build"
 
 [tasks."desktop:ui:check"]
 description = "Type-check the desktop UI's frontend"
+depends = ["desktop:ui:install"]
 dir = "desktop/ui"
 run = "pnpm check"
 
@@ -62,11 +70,13 @@ run = "cargo clippy --all-targets -- -D warnings"
 
 [tasks."desktop:ui:fmt"]
 description = "Format the desktop UI (frontend and Tauri backend)"
+depends = ["desktop:ui:install"]
 dir = "desktop/ui"
 run = "pnpm format && cargo fmt --manifest-path src-tauri/Cargo.toml"
 
 [tasks."desktop:ui:fmt-check"]
 description = "Check the desktop UI's formatting (frontend and Tauri backend)"
+depends = ["desktop:ui:install"]
 dir = "desktop/ui"
 run = "pnpm format:check && cargo fmt --manifest-path src-tauri/Cargo.toml --check"
 
