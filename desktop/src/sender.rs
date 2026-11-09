@@ -77,8 +77,7 @@ fn session(
         };
 
         if picture.data.len() > max_picture {
-            gate.dropped();
-            backend.request_keyframe();
+            lost(&mut gate, backend);
             let _ = events.send(Event::Dropped);
             if warned_oversize.is_none_or(|at| at.elapsed() >= OVERSIZE_WARNING) {
                 warned_oversize = Some(Instant::now());
@@ -95,25 +94,34 @@ fn session(
             continue;
         }
 
-        if !gate.may_send(picture.keyframe) {
+        let (keyframe, data) = if gate.may_send(picture.keyframe) {
+            (picture.keyframe, picture.data)
+        } else if let Some(primer) = backend.primer() {
+            // In place of this picture; the refresh repairs the difference
+            (true, primer)
+        } else {
             gate.dropped();
             backend.request_keyframe();
             let _ = events.send(Event::Dropped);
             continue;
-        }
+        };
 
-        match goggles.send_picture(picture.keyframe, &picture.data) {
+        match goggles.send_picture(keyframe, &data) {
             Ok(()) => {
-                gate.sent(picture.keyframe);
+                gate.sent(keyframe);
                 if goggles.wants_keyframe() {
-                    backend.request_keyframe();
+                    // The gate swaps the next picture for the primer
+                    if backend.primer().is_some() {
+                        gate.dropped();
+                    } else {
+                        backend.request_keyframe();
+                    }
                 }
             }
             // The goggles falling behind for a moment: drop this picture and
             // keep the connection, same as the gate's own drops
             Err(e) if e.kind() == io::ErrorKind::TimedOut => {
-                gate.dropped();
-                backend.request_keyframe();
+                lost(&mut gate, backend);
                 let _ = events.send(Event::Dropped);
             }
             // Anything else means the link broke: let the connection end
@@ -126,6 +134,15 @@ fn session(
                 return Ok(());
             }
         }
+    }
+}
+
+/// Intra refresh repairs a lost picture by itself; anything else waits for
+/// a keyframe
+fn lost(gate: &mut Gate, backend: &mut dyn Backend) {
+    if backend.primer().is_none() {
+        gate.dropped();
+        backend.request_keyframe();
     }
 }
 

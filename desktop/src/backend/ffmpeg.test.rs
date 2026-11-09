@@ -97,10 +97,10 @@ fn only_encoders_that_refresh_get_restarted_for_a_keyframe() {
         Encoder::VideoToolbox,
     ] {
         let args = encoder_args(encoder, RateControl::Cbr);
-        assert_eq!(
-            args.contains(&"-intra-refresh".to_string()),
-            refreshes(encoder)
-        );
+        let refresh = args
+            .iter()
+            .any(|a| a == "-intra-refresh" || a.contains("intra-refresh=1"));
+        assert_eq!(refresh, refreshes(encoder), "{encoder:?}");
     }
 }
 

@@ -25,6 +25,9 @@ const READ_WAIT: Duration = Duration::from_millis(20);
 const STATUS_EVERY: Duration = Duration::from_secs(1);
 /// A keyframe right after simulator mode starts isn't shown
 const SETTLE: Duration = Duration::from_secs(1);
+/// Nor is the first keyframe after that: the second one, half a second
+/// later, starts the picture
+const SECOND_KEYFRAME_AFTER: u32 = 30;
 
 struct Control {
     handshake: Handshake,
@@ -39,7 +42,8 @@ pub struct Goggles {
     dead: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     shown: Arc<AtomicU32>,
-    awaiting_keyframe: bool,
+    keyframes: u8,
+    since_keyframe: u32,
     ready_since: Option<Instant>,
 }
 
@@ -56,7 +60,8 @@ impl Goggles {
             dead: Arc::new(AtomicBool::new(false)),
             stop: Arc::new(AtomicBool::new(false)),
             shown: Arc::new(AtomicU32::new(0)),
-            awaiting_keyframe: true,
+            keyframes: 0,
+            since_keyframe: 0,
             ready_since: None,
         };
         let reader = Reader {
@@ -82,17 +87,22 @@ impl Goggles {
         }
         let mut control = self.control.lock().unwrap();
         if control.handshake.phase() != Phase::Ready {
-            self.awaiting_keyframe = true;
+            self.keyframes = 0;
             self.ready_since = None;
             return Ok(());
         }
         if self.ready_since.get_or_insert_with(Instant::now).elapsed() < SETTLE {
             return Ok(());
         }
-        if self.awaiting_keyframe && !keyframe {
+        if self.keyframes == 0 && !keyframe {
             return Ok(());
         }
-        self.awaiting_keyframe = false;
+        if keyframe {
+            self.keyframes = self.keyframes.saturating_add(1);
+            self.since_keyframe = 0;
+        } else {
+            self.since_keyframe += 1;
+        }
 
         let picture = video::essentials(data);
         let mut wire = Vec::with_capacity(picture.len() + picture.len() / 64 + 64);
@@ -110,7 +120,10 @@ impl Goggles {
     }
 
     pub fn wants_keyframe(&self) -> bool {
-        self.awaiting_keyframe && self.ready_since.is_some_and(|at| at.elapsed() >= SETTLE)
+        let settled = self.ready_since.is_some_and(|at| at.elapsed() >= SETTLE);
+        settled
+            && (self.keyframes == 0
+                || self.keyframes == 1 && self.since_keyframe >= SECOND_KEYFRAME_AFTER)
     }
 
     pub fn is_dead(&self) -> bool {

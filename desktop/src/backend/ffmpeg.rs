@@ -12,9 +12,12 @@ use super::flv::{Item, Reader};
 use super::{Assembler, Backend, Picture};
 use crate::{Encoder, Event, RateControl, Settings};
 
+/// intra-refresh: a keyframe squeezed into the goggles' picture limit drops
+/// from ~54 to ~33 dB PSNR, a pulse every second
 const X264_PARAMS: &str = "bframes=0:ref=1:slices=1:sliced-threads=0:threads=4:\
 rc-lookahead=0:sync-lookahead=0:weightp=0:psy=0:\
-chroma-qp-offset=0:aud=0:repeat-headers=1:scenecut=0:deblock=0,0:cabac=1:8x8dct=1";
+chroma-qp-offset=0:aud=0:repeat-headers=1:scenecut=0:deblock=0,0:cabac=1:8x8dct=1:\
+intra-refresh=1";
 
 /// How often `next_picture` wakes to notice a stop while waiting on ffmpeg
 const WAIT: Duration = Duration::from_millis(250);
@@ -27,6 +30,7 @@ pub struct FfmpegBackend {
     stop: Arc<AtomicBool>,
     /// Restarted for a keyframe that hasn't come out yet
     restarted: bool,
+    primer: Option<Vec<u8>>,
 }
 
 impl FfmpegBackend {
@@ -41,6 +45,7 @@ impl FfmpegBackend {
             pictures,
             stop,
             restarted: false,
+            primer: None,
         })
     }
 
@@ -48,6 +53,7 @@ impl FfmpegBackend {
         let _ = self.child.kill();
         let _ = self.child.wait();
         (self.child, self.pictures) = spawn(&self.settings, self.encoder)?;
+        self.primer = None;
         Ok(())
     }
 }
@@ -76,8 +82,13 @@ impl Backend for FfmpegBackend {
             }
             match self.pictures.recv_timeout(WAIT) {
                 Ok(picture) => {
-                    if picture.as_ref().is_ok_and(|p| p.keyframe) {
+                    if let Ok(p) = &picture
+                        && p.keyframe
+                    {
                         self.restarted = false;
+                        if refreshes(self.encoder) && p.data.len() <= self.settings.max_picture {
+                            self.primer = Some(p.data.clone());
+                        }
                     }
                     return picture;
                 }
@@ -87,11 +98,14 @@ impl Backend for FfmpegBackend {
         }
     }
 
-    /// Intra refresh sends no keyframes after the first, so ffmpeg is
-    /// restarted for one
+    /// Intra refresh sends no keyframes after the first, which `primer`
+    /// stands in for; only without one is ffmpeg restarted
     fn request_keyframe(&mut self) -> bool {
         if !refreshes(self.encoder) {
             return false;
+        }
+        if self.primer.is_some() {
+            return true;
         }
         if !self.restarted {
             self.restarted = self.restart().is_ok();
@@ -101,6 +115,10 @@ impl Backend for FfmpegBackend {
 
     fn set_bitrate(&mut self, _bits_per_second: u32) -> bool {
         false
+    }
+
+    fn primer(&self) -> Option<Vec<u8>> {
+        self.primer.clone()
     }
 }
 
@@ -407,7 +425,7 @@ fn encoder_args(encoder: Encoder, rate_control: RateControl) -> Vec<String> {
 }
 
 fn refreshes(encoder: Encoder) -> bool {
-    encoder == Encoder::Nvenc
+    matches!(encoder, Encoder::Nvenc | Encoder::X264)
 }
 
 #[cfg(test)]

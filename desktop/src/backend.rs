@@ -34,6 +34,12 @@ pub trait Backend {
 
     /// Changes the target bitrate. False when the backend can't while running.
     fn set_bitrate(&mut self, bits_per_second: u32) -> bool;
+
+    /// With intra refresh, the encoder's one keyframe, to start a decoder
+    /// anywhere in the stream: the refresh repairs the picture within a GOP
+    fn primer(&self) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 const NAL_IDR: u8 = 5;
