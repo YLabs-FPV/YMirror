@@ -6,17 +6,9 @@ import android.util.Log
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 
-enum class Phase { Idle, NoDevice, NeedPermission, Connecting, Listening, Handshaking, InSimulator, Streaming, Error }
+enum class Phase { Idle, NoDevice, NeedPermission, Connecting, Handshaking, InSimulator, Streaming, Error }
 
 enum class BitrateMode { CBR, VBR }
-
-enum class Mode {
-    /** This phone's own screen */
-    CAST_SCREEN,
-
-    /** A desktop sender over the network */
-    RECEIVE,
-}
 
 data class UiState(
     val phase: Phase = Phase.Idle,
@@ -27,9 +19,6 @@ data class UiState(
     val pingAcks: Int = 0,
     val bitrateMbps: Int = 25,
     val bitrateMode: BitrateMode = BitrateMode.VBR,
-    val mode: Mode = Mode.CAST_SCREEN,
-    val listenAddress: String = "",
-    val senderName: String = "",
     val log: List<String> = emptyList(),
     val error: String? = null,
 )

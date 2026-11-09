@@ -33,11 +33,4 @@ class PresenceTest {
         assertNull(presence.watch(1, 1)) // only five unanswered since, still showing
         assertTrue(presence.showing())
     }
-
-    @Test
-    fun assumed_never_changes() {
-        val presence = Presence.assumed()
-        assertTrue(presence.showing())
-        assertNull(presence.watch(5, 5))
-    }
 }

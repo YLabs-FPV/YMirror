@@ -3,18 +3,12 @@
     <string name="phase_no_device">No se encontraron las gafas</string>
     <string name="phase_need_permission">Esperando permiso USB</string>
     <string name="phase_connecting">Abriendo las gafas</string>
-    <string name="phase_listening">Esperando un emisor</string>
     <string name="phase_handshaking">Estableciendo conexión con las gafas</string>
     <string name="phase_in_simulator">Conectado, iniciando video</string>
     <string name="phase_error">Algo salió mal</string>
     <string name="label_casting">Transmitiendo</string>
-    <string name="label_receiving">Recibiendo</string>
-
-    <string name="mode_cast_screen">Transmitir mi pantalla</string>
-    <string name="mode_receive">Recibir desde el ordenador</string>
 
     <string name="action_start_casting">Iniciar transmisión</string>
-    <string name="action_start_receiving">Iniciar recepción</string>
     <string name="action_stop">Detener</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_dismiss">Ocultar</string>
@@ -23,8 +17,6 @@
 
     <string name="field_goggles">Gafas</string>
     <string name="field_firmware">Firmware</string>
-    <string name="field_listen_address">Escuchando en</string>
-    <string name="field_sender">Emisor</string>
     <string name="field_showing_video">Mostrando video</string>
     <string name="field_bitrate">Tasa de bits</string>
     <string name="format_bitrate_mbps">%1$d Mbps</string>
@@ -36,7 +28,6 @@
 
     <string name="dialog_start_sim_title">Ve al modo de vuelo virtual</string>
     <string name="dialog_start_sim_body">En las gafas, abre Menú → Más → DJI Virtual Flight. Tu pantalla aparecerá en cuanto entres.</string>
-    <string name="dialog_start_sim_body_receive">En las gafas, abre Menú → Más → DJI Virtual Flight. El video del ordenador aparecerá en cuanto entres.</string>
     <string name="dialog_casting_started_title">Transmisión iniciada</string>
     <string name="dialog_casting_started_body">Ponte las gafas. YMirror pasará a segundo plano.</string>
 
@@ -47,10 +38,8 @@
     <string name="error_open_failed">no se pudieron abrir las gafas</string>
     <string name="error_capture_failed">no se pudo obtener la captura de pantalla</string>
     <string name="error_cast_failed">la transmisión falló</string>
-    <string name="error_listen_failed">no se pudo esperar a un emisor</string>
 
     <string name="notification_text">Transmitiendo tu pantalla a las gafas</string>
-    <string name="notification_text_bridge">Recibiendo video para las gafas</string>
 
     <string name="cd_github_repo">Abrir el repositorio de GitHub</string>
     <string name="tagline_by_yarosfpv">por YarosFPV</string>

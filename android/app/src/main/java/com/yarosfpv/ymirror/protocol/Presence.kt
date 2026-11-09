@@ -3,7 +3,6 @@ package com.yarosfpv.ymirror.protocol
 enum class Change { ENTERED, LEFT }
 
 class Presence private constructor(
-    private val assumed: Boolean,
     private var showing: Boolean,
     private var startsSeen: Int,
     private var pingsSeen: Int,
@@ -22,7 +21,6 @@ class Presence private constructor(
      * they left doesn't count.
      */
     fun watch(starts: Int, pings: Int): Change? {
-        if (assumed) return null
         if (pings != pingsSeen) {
             pingsSeen = pings
             unanswered = 0
@@ -44,12 +42,9 @@ class Presence private constructor(
     companion object {
         private const val LOST_AFTER = 6
         fun since(starts: Int, pings: Int) = Presence(
-            assumed = false,
             showing = false,
             startsSeen = starts,
             pingsSeen = pings
         )
-
-        fun assumed() = Presence(assumed = true, showing = true, startsSeen = 0, pingsSeen = 0)
     }
 }

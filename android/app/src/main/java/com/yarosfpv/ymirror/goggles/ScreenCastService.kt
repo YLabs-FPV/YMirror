@@ -109,7 +109,7 @@ class ScreenCastService : Service() {
         }
         link.startReading { replies.push(it) }
 
-        val session = Session(send = { link.send(it) }, counters = counters, live = true)
+        val session = Session(send = { link.send(it) }, counters = counters)
         this.session = session
 
         val projectionManager = getSystemService(MediaProjectionManager::class.java)
