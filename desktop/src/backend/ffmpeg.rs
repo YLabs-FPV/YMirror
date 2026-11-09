@@ -171,7 +171,9 @@ fn auto_candidates() -> &'static [Encoder] {
     if cfg!(target_os = "windows") {
         &[Encoder::Nvenc, Encoder::X264]
     } else if cfg!(target_os = "macos") {
-        &[Encoder::VideoToolbox, Encoder::X264]
+        // VideoToolbox ignores -maxrate and -bufsize; its keyframes run
+        // 120-340 KB, far over what the goggles show
+        &[Encoder::X264, Encoder::VideoToolbox]
     } else {
         &[Encoder::X264]
     }
@@ -208,6 +210,11 @@ fn capture_command(settings: &Settings, encoder: Encoder) -> Result<Command> {
     command.args(["-hide_banner", "-loglevel", "warning", "-nostdin"]);
     command.args(capture_input(settings, encoder));
     command.args(["-vf", &filter(encoder)]);
+    if cfg!(target_os = "macos") {
+        // avfoundation reports a 1000k fps time base, and x264 sizes each
+        // frame from the rate it's told, down to QP 51
+        command.args(["-r", &settings.fps.to_string(), "-fps_mode", "cfr"]);
+    }
     command.args(encoder_args(encoder, settings.rate_control));
 
     let rate = settings.bitrate_bps.to_string();

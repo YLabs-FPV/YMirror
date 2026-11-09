@@ -103,3 +103,18 @@ fn only_encoders_that_refresh_get_restarted_for_a_keyframe() {
         );
     }
 }
+
+#[test]
+#[cfg(target_os = "macos")]
+fn the_encoder_is_told_the_real_frame_rate_on_macos() {
+    let command =
+        capture_command(&settings(16_000_000, 60, RateControl::Cbr), Encoder::X264).unwrap();
+    assert_eq!(value_after(&command, "-r"), "60");
+    assert_eq!(value_after(&command, "-fps_mode"), "cfr");
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn x264_is_tried_first_on_macos() {
+    assert_eq!(auto_candidates()[0], Encoder::X264);
+}
