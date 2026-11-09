@@ -1,8 +1,7 @@
 //! Takes ffmpeg's FLV output apart. FLV rather than raw H.264 because a tag is
 //! exactly one picture, so a picture is complete the moment it arrives — in a
 //! raw stream a picture is only known complete when the next one starts, a
-//! frame of latency we can't spend. Adapted from the Pi's `bridge/src/input/flv.rs`,
-//! which reads the same bytes from the other end.
+//! frame of latency we can't spend.
 
 use anyhow::{Result, bail};
 

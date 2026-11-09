@@ -20,34 +20,52 @@ chroma-qp-offset=0:aud=0:repeat-headers=1:scenecut=0:deblock=0,0:cabac=1:8x8dct=
 const WAIT: Duration = Duration::from_millis(250);
 
 pub struct FfmpegBackend {
+    settings: Settings,
+    encoder: Encoder,
     child: Child,
     pictures: Receiver<Result<Picture>>,
     stop: Arc<AtomicBool>,
+    /// Restarted for a keyframe that hasn't come out yet
+    restarted: bool,
 }
 
 impl FfmpegBackend {
     /// Starts ffmpeg capturing `settings.display` with `encoder` (which must be
     /// a concrete encoder, not `Auto`)
     pub fn start(settings: &Settings, encoder: Encoder, stop: Arc<AtomicBool>) -> Result<Self> {
-        let mut child = capture_command(settings, encoder)?
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            // Let ffmpeg's own warnings and errors reach the terminal; they are
-            // how a capture or encoder problem explains itself
-            .stderr(Stdio::inherit())
-            .spawn()
-            .context("couldn't start ffmpeg (is it on the PATH?)")?;
-
-        let stdout = child.stdout.take().context("ffmpeg has no output")?;
-        let (tx, rx) = mpsc::channel();
-        thread::spawn(move || read(stdout, &tx));
-
+        let (child, pictures) = spawn(settings, encoder)?;
         Ok(Self {
+            settings: settings.clone(),
+            encoder,
             child,
-            pictures: rx,
+            pictures,
             stop,
+            restarted: false,
         })
     }
+
+    fn restart(&mut self) -> Result<()> {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        (self.child, self.pictures) = spawn(&self.settings, self.encoder)?;
+        Ok(())
+    }
+}
+
+fn spawn(settings: &Settings, encoder: Encoder) -> Result<(Child, Receiver<Result<Picture>>)> {
+    let mut child = capture_command(settings, encoder)?
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        // Let ffmpeg's own warnings and errors reach the terminal; they are
+        // how a capture or encoder problem explains itself
+        .stderr(Stdio::inherit())
+        .spawn()
+        .context("couldn't start ffmpeg (is it on the PATH?)")?;
+
+    let stdout = child.stdout.take().context("ffmpeg has no output")?;
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || read(stdout, &tx));
+    Ok((child, rx))
 }
 
 impl Backend for FfmpegBackend {
@@ -57,15 +75,28 @@ impl Backend for FfmpegBackend {
                 bail!("stopped");
             }
             match self.pictures.recv_timeout(WAIT) {
-                Ok(picture) => return picture,
+                Ok(picture) => {
+                    if picture.as_ref().is_ok_and(|p| p.keyframe) {
+                        self.restarted = false;
+                    }
+                    return picture;
+                }
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => bail!("ffmpeg ended"),
             }
         }
     }
 
+    /// Intra refresh sends no keyframes after the first, so ffmpeg is
+    /// restarted for one
     fn request_keyframe(&mut self) -> bool {
-        false
+        if !refreshes(self.encoder) {
+            return false;
+        }
+        if !self.restarted {
+            self.restarted = self.restart().is_ok();
+        }
+        self.restarted
     }
 
     fn set_bitrate(&mut self, _bits_per_second: u32) -> bool {
@@ -175,24 +206,12 @@ fn opens(encoder: Encoder) -> bool {
 fn capture_command(settings: &Settings, encoder: Encoder) -> Result<Command> {
     let mut command = Command::new("ffmpeg");
     command.args(["-hide_banner", "-loglevel", "warning", "-nostdin"]);
-    command.args(["-f", "lavfi", "-i", &capture_input(settings)]);
+    command.args(capture_input(settings, encoder));
     command.args(["-vf", &filter(encoder)]);
     command.args(encoder_args(encoder, settings.rate_control));
 
     let rate = settings.bitrate_bps.to_string();
-    let per_frame = settings.bitrate_bps / u32::from(settings.fps.max(1));
-    // The VBV buffer bounds how much bigger than average a picture may be
-    // before the encoder has to quantise it harder to stay inside it
-    let (maxrate_bps, bufsize) = match settings.rate_control {
-        RateControl::Cbr => (
-            settings.bitrate_bps.saturating_mul(3) / 2,
-            (per_frame * 6).max(128_000),
-        ),
-        RateControl::Vbr => (
-            settings.bitrate_bps.saturating_mul(3),
-            (per_frame * 10).max(256_000),
-        ),
-    };
+    let (maxrate_bps, bufsize) = rate_limits(settings);
     let maxrate = maxrate_bps.to_string();
     command.args([
         "-b:v",
@@ -202,7 +221,7 @@ fn capture_command(settings: &Settings, encoder: Encoder) -> Result<Command> {
         "-bufsize",
         &bufsize.to_string(),
     ]);
-    // A keyframe every second, since ffmpeg can't be asked for one on demand
+    // A keyframe, or with intra refresh a full refresh, every second
     command.args(["-g", &settings.fps.to_string()]);
     // No frame reordering, and hand each packet off the moment it's done
     command.args(["-flags", "low_delay", "-muxdelay", "0", "-muxpreload", "0"]);
@@ -212,25 +231,59 @@ fn capture_command(settings: &Settings, encoder: Encoder) -> Result<Command> {
     Ok(command)
 }
 
-fn capture_input(settings: &Settings) -> String {
+/// The VBV buffer bounds the biggest picture, which the goggles limit
+fn rate_limits(settings: &Settings) -> (u32, u32) {
+    let per_frame = settings.bitrate_bps / u32::from(settings.fps.max(1));
+    let bufsize = (per_frame * 2).clamp(128_000, settings.max_picture as u32 * 8);
+    (settings.bitrate_bps, bufsize)
+}
+
+fn capture_input(settings: &Settings, encoder: Encoder) -> Vec<String> {
+    let mut args = Vec::new();
     if cfg!(target_os = "windows") {
-        format!(
+        args.extend(["-f", "lavfi", "-i"].map(String::from));
+        args.push(format!(
             "ddagrab=framerate={}:output_idx={}",
             settings.fps, settings.display
-        )
+        ));
+    } else if cfg!(target_os = "macos") {
+        if encoder == Encoder::VideoToolbox {
+            args.extend(
+                [
+                    "-init_hw_device",
+                    "videotoolbox=vt",
+                    "-filter_hw_device",
+                    "vt",
+                ]
+                .map(String::from),
+            );
+        }
+        args.extend(["-f", "avfoundation", "-capture_cursor", "1", "-framerate"].map(String::from));
+        args.push(settings.fps.to_string());
+        args.extend(["-pixel_format", "nv12", "-i"].map(String::from));
+        args.push(format!("Capture screen {}:none", settings.display));
     } else {
         // A clearly wrong input so ffmpeg fails loudly rather than silently
         // pretending capture works where it isn't built yet
-        "nullsrc".into()
+        args.extend(["-f", "lavfi", "-i", "nullsrc"].map(String::from));
     }
+    args
 }
 
 fn filter(encoder: Encoder) -> String {
+    if cfg!(target_os = "windows") {
+        return format!(
+            "hwdownload,format=bgra,scale=1920:1080:force_original_aspect_ratio=decrease:flags=area,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,format={}",
+            pix_fmt(encoder)
+        );
+    }
+    if cfg!(target_os = "macos") && encoder == Encoder::VideoToolbox {
+        // scale_vt can't keep the aspect ratio itself
+        return "hwupload,scale_vt=w='if(gte(iw/ih,16/9),1920,-2)':h='if(gte(iw/ih,16/9),-2,1080)',hwdownload,format=nv12,pad=1920:1080:(ow-iw)/2:(oh-ih)/2"
+            .into();
+    }
     format!(
-        "hwdownload,format=bgra,\
-scale=1920:1080:force_original_aspect_ratio=decrease:flags=area,\
-pad=1920:1080:(ow-iw)/2:(oh-ih)/2,\
-format={}",
+        "scale=1920:1080:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,format={}",
         pix_fmt(encoder)
     )
 }
@@ -294,6 +347,11 @@ fn encoder_args(encoder: Encoder, rate_control: RateControl) -> Vec<String> {
             "0",
             "-delay",
             "0",
+            // A keyframe squeezed into the goggles' picture limit pulses
+            "-intra-refresh",
+            "1",
+            "-single-slice-intra-refresh",
+            "1",
         ],
         Encoder::Qsv => &[
             "-c:v",
@@ -339,6 +397,10 @@ fn encoder_args(encoder: Encoder, rate_control: RateControl) -> Vec<String> {
         );
     }
     args
+}
+
+fn refreshes(encoder: Encoder) -> bool {
+    encoder == Encoder::Nvenc
 }
 
 #[cfg(test)]

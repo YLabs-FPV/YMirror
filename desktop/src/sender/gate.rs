@@ -1,8 +1,8 @@
 //! The dropping rule, on its own so it can be tested without a socket or a
 //! child process. Latency matters more than completeness, so the sender never
 //! queues: a picture that can't go now is dropped, and nothing is sent until
-//! the next keyframe — otherwise the Pi would decode a P-frame against a
-//! picture it never got.
+//! the next keyframe — otherwise the goggles would decode a P-frame against
+//! a picture they never got.
 
 /// Tracks whether the next picture sent must be a keyframe.
 pub struct Gate {
@@ -21,11 +21,6 @@ impl Gate {
         Self {
             awaiting_keyframe: true,
         }
-    }
-
-    /// Start over — after reconnecting, or when the Pi asks for a keyframe.
-    pub fn reset(&mut self) {
-        self.awaiting_keyframe = true;
     }
 
     /// Whether this picture may be offered to the socket. A non-keyframe while

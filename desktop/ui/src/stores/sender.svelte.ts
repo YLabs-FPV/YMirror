@@ -21,21 +21,26 @@ const MAX_LOG = 300;
 
 function loadSettings(): StartSettings {
   const defaults: StartSettings = {
-    pi: "127.0.0.1",
     display: 0,
     encoder: "auto",
-    // Matching the Android app's defaults (CastState.kt)
-    bitrateMbps: 25,
-    rateControl: "vbr",
+    bitrateMbps: 16,
+    rateControl: "cbr",
     fps: 60,
   };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return defaults;
-    return { ...defaults, ...JSON.parse(raw) };
+    const saved = { ...defaults, ...JSON.parse(raw) };
+    saved.bitrateMbps = Math.min(saved.bitrateMbps, bitrateLimit(saved.fps));
+    return saved;
   } catch {
     return defaults;
   }
+}
+
+/** Mirrors `ymirror_send::bitrate_limit` */
+export function bitrateLimit(fps: number): number {
+  return Math.floor((50_000 * 8 * fps) / 1_000_000);
 }
 
 class SenderStore {
@@ -47,13 +52,13 @@ class SenderStore {
   stopping = $state(false);
 
   connPhase = $state<
-    "idle" | "connecting" | "unreachable" | "connected" | "welcomed"
+    "idle" | "connecting" | "unreachable" | "connected" | "identified"
   >("idle");
   connDetail = $state("");
 
   gogglesState = $state<GogglesState | null>(null);
   shown = $state(0);
-  skipped = $state(0);
+  dropped = $state(0);
 
   log = $state<LogEntry[]>([]);
 
@@ -99,7 +104,7 @@ class SenderStore {
       this.connPhase = "idle";
       this.gogglesState = null;
       this.shown = 0;
-      this.skipped = 0;
+      this.dropped = 0;
     } catch (e) {
       this.push(`couldn't start: ${message(e)}`, "down");
     } finally {
@@ -131,8 +136,8 @@ class SenderStore {
     switch (e.type) {
       case "connecting":
         this.connPhase = "connecting";
-        this.connDetail = e.pi;
-        this.push(`connecting to ${e.pi}`, "muted");
+        this.connDetail = "";
+        this.push("looking for the goggles on USB", "muted");
         break;
       case "unreachable":
         this.connPhase = "unreachable";
@@ -141,11 +146,11 @@ class SenderStore {
         break;
       case "connected":
         this.connPhase = "connected";
-        this.push("connected, waiting for the Pi", "muted");
+        this.push("connected, waiting for the goggles to answer", "muted");
         break;
-      case "welcomed":
-        this.connPhase = "welcomed";
-        this.push("welcomed by the Pi", "ok");
+      case "identified":
+        this.connPhase = "identified";
+        this.push("the goggles answered", "ok");
         break;
       case "disconnected":
         this.connPhase = "idle";
@@ -156,15 +161,11 @@ class SenderStore {
         const changed = this.gogglesState !== e.state;
         this.gogglesState = e.state;
         this.shown = e.shown;
-        this.skipped = e.skipped;
         if (changed) {
           this.push(gogglesText(e.state), gogglesTone(e.state));
         }
         break;
       }
-      case "need_keyframe":
-        this.push("the Pi asked for a keyframe", "muted");
-        break;
       case "notice":
         this.push(
           e.text,
@@ -176,6 +177,7 @@ class SenderStore {
         );
         break;
       case "dropped":
+        this.dropped += 1;
         this.bump("dropped a picture", "warn");
         break;
       case "backend":
@@ -207,10 +209,8 @@ class SenderStore {
 
 function gogglesText(state: GogglesState): string {
   switch (state) {
-    case "no_goggles":
-      return "no goggles";
     case "waiting":
-      return "goggles waiting";
+      return "goggles waiting for DJI Virtual Flight";
     case "showing":
       return "showing on the goggles";
   }
@@ -218,8 +218,6 @@ function gogglesText(state: GogglesState): string {
 
 function gogglesTone(state: GogglesState): LogEntry["tone"] {
   switch (state) {
-    case "no_goggles":
-      return "muted";
     case "waiting":
       return "warn";
     case "showing":

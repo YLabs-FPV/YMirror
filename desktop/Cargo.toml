@@ -2,7 +2,7 @@
 name = "ymirror-send"
 version = "0.1.0"
 edition = "2024"
-description = "Captures a screen and sends it as H.264 to ymirror on the Pi"
+description = "Captures a screen and sends it as H.264 to DJI goggles over USB"
 
 [lib]
 name = "ymirror_send"
@@ -15,3 +15,8 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 ctrlc = "3"
+
+# The goggles' PC interface. Windows reaches it through DJI's own driver
+# instead (see src/goggles/usb/windows.rs), which nusb can't open
+[target.'cfg(not(windows))'.dependencies]
+nusb = "0.2.7"

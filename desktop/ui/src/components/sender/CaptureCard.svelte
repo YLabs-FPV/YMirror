@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sender } from "@/stores/sender.svelte";
+  import { bitrateLimit, sender } from "@/stores/sender.svelte";
   import type { EncoderName, RateControlMode } from "@/types/sender";
   import Card from "@/components/ui/Card.svelte";
   import Field from "@/components/ui/Field.svelte";
@@ -36,18 +36,18 @@
   );
 
   const disabled = $derived(sender.running || sender.starting);
+  const maxBitrate = $derived(bitrateLimit(sender.settings.fps));
+
+  function setFps(fps: number) {
+    sender.settings.fps = fps;
+    sender.settings.bitrateMbps = Math.min(
+      sender.settings.bitrateMbps,
+      bitrateLimit(fps),
+    );
+  }
 </script>
 
 <Card title="Capture">
-  <Field label="Pi" help="host or host:port, default port 9735" {disabled}>
-    <TextField
-      mono
-      placeholder="192.168.1.50"
-      bind:value={sender.settings.pi}
-      {disabled}
-    />
-  </Field>
-
   <Field
     label="Display"
     help="which screen to capture, 0 is the primary one"
@@ -74,7 +74,7 @@
       options={FPS_OPTIONS}
       value={sender.settings.fps}
       {disabled}
-      onchange={(v) => (sender.settings.fps = v)}
+      onchange={setFps}
     />
   </Field>
 
@@ -100,12 +100,17 @@
     />
   </Field>
 
-  <Field label="Bitrate" stacked {disabled}>
+  <Field
+    label="Bitrate"
+    help="the goggles take up to {maxBitrate} Mbps at {sender.settings.fps} fps"
+    stacked
+    {disabled}
+  >
     <Slider
       label="Bitrate"
       value={sender.settings.bitrateMbps}
       min={1}
-      max={50}
+      max={maxBitrate}
       step={0.5}
       format={(v) => `${v.toFixed(1)} Mbps`}
       {disabled}

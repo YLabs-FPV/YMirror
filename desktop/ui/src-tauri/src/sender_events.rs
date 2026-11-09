@@ -8,36 +8,21 @@ use ymirror_send::{Event, Level, State};
 #[derive(Serialize, Clone)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UiEvent {
-    Connecting {
-        pi: String,
-    },
-    Unreachable {
-        reason: String,
-    },
+    Connecting,
+    Unreachable { reason: String },
     Connected,
-    Welcomed,
+    Identified,
     Disconnected,
-    Status {
-        state: UiState,
-        shown: u32,
-        skipped: u32,
-    },
-    NeedKeyframe,
-    Notice {
-        level: UiLevel,
-        text: String,
-    },
+    Status { state: UiState, shown: u32 },
+    Notice { level: UiLevel, text: String },
     Dropped,
-    Backend {
-        message: String,
-    },
+    Backend { message: String },
     Ended,
 }
 
 #[derive(Serialize, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
 pub enum UiState {
-    NoGoggles,
     Waiting,
     Showing,
 }
@@ -53,23 +38,17 @@ pub enum UiLevel {
 impl From<&Event> for UiEvent {
     fn from(event: &Event) -> Self {
         match event {
-            Event::Connecting { pi } => UiEvent::Connecting { pi: pi.clone() },
+            Event::Connecting => UiEvent::Connecting,
             Event::Unreachable(reason) => UiEvent::Unreachable {
                 reason: reason.clone(),
             },
             Event::Connected => UiEvent::Connected,
-            Event::Welcomed => UiEvent::Welcomed,
+            Event::Identified => UiEvent::Identified,
             Event::Disconnected => UiEvent::Disconnected,
-            Event::Status {
-                state,
-                shown,
-                skipped,
-            } => UiEvent::Status {
+            Event::Status { state, shown } => UiEvent::Status {
                 state: (*state).into(),
                 shown: *shown,
-                skipped: *skipped,
             },
-            Event::NeedKeyframe => UiEvent::NeedKeyframe,
             Event::Notice { level, text } => UiEvent::Notice {
                 level: (*level).into(),
                 text: text.clone(),
@@ -86,7 +65,6 @@ impl From<&Event> for UiEvent {
 impl From<State> for UiState {
     fn from(state: State) -> Self {
         match state {
-            State::NoGoggles => UiState::NoGoggles,
             State::Waiting => UiState::Waiting,
             State::Showing => UiState::Showing,
         }

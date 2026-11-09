@@ -46,7 +46,7 @@ fn nal_type(nal: &[u8]) -> u8 {
 
 /// Builds Annex B access units from the pieces ffmpeg's FLV hands over. It
 /// remembers the parameter sets from the configuration record and puts them in
-/// front of every keyframe, as `docs/LINK_PROTOCOL.md` requires.
+/// front of every keyframe, as the goggles need to start decoding there.
 #[derive(Default)]
 pub struct Assembler {
     sps: Option<Vec<u8>>,

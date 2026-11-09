@@ -1,17 +1,15 @@
 use super::*;
+use crate::goggles;
 
 fn settings(bitrate_bps: u32, fps: u16, rate_control: RateControl) -> Settings {
     Settings {
-        pi: "127.0.0.1".into(),
-        name: "test".into(),
-        width: 1920,
-        height: 1080,
         fps,
         bitrate_bps,
         rate_control,
         encoder: Encoder::X264,
         display: 0,
         play: None,
+        max_picture: goggles::MAX_PICTURE,
     }
 }
 
@@ -27,34 +25,30 @@ fn value_after(command: &Command, flag: &str) -> String {
 }
 
 #[test]
-fn cbr_allows_a_little_headroom_for_a_keyframe() {
-    let settings = settings(6_000_000, 60, RateControl::Cbr);
-    let command = capture_command(&settings, Encoder::X264).unwrap();
+fn the_buffer_holds_two_frames_under_the_goggles_picture_limit() {
+    let command =
+        capture_command(&settings(6_000_000, 60, RateControl::Cbr), Encoder::X264).unwrap();
     assert_eq!(value_after(&command, "-b:v"), "6000000");
-    // 1.5x the target
-    assert_eq!(value_after(&command, "-maxrate"), "9000000");
-    // Six frames' worth: 6_000_000 / 60 * 6
-    assert_eq!(value_after(&command, "-bufsize"), "600000");
+    assert_eq!(value_after(&command, "-maxrate"), "6000000");
+    // Two frames' worth: 6_000_000 / 60 * 2
+    assert_eq!(value_after(&command, "-bufsize"), "200000");
 }
 
 #[test]
-fn vbr_allows_headroom_above_the_target() {
-    let settings = settings(6_000_000, 60, RateControl::Vbr);
-    let command = capture_command(&settings, Encoder::X264).unwrap();
-    assert_eq!(value_after(&command, "-b:v"), "6000000");
-    // 3x the target
-    assert_eq!(value_after(&command, "-maxrate"), "18000000");
-    // Ten frames' worth: 6_000_000 / 60 * 10
-    assert_eq!(value_after(&command, "-bufsize"), "1000000");
+fn the_buffer_never_passes_the_goggles_picture_limit() {
+    for (bitrate, fps) in [(24_000_000, 60), (40_000_000, 30)] {
+        for rate_control in [RateControl::Cbr, RateControl::Vbr] {
+            let (_, bufsize) = rate_limits(&settings(bitrate, fps, rate_control));
+            assert_eq!(bufsize, goggles::MAX_PICTURE as u32 * 8, "at {bitrate}");
+        }
+    }
 }
 
 #[test]
 fn a_small_buffer_still_has_a_floor() {
-    // At a tiny bitrate the frame-based buffer would round to nothing; both
-    // modes keep a minimum worth actually buffering.
-    let settings = settings(10_000, 60, RateControl::Cbr);
-    let command = capture_command(&settings, Encoder::X264).unwrap();
-    assert_eq!(value_after(&command, "-bufsize"), "128000");
+    // At a tiny bitrate the frame-based buffer would round to nothing
+    let (_, bufsize) = rate_limits(&settings(10_000, 60, RateControl::Cbr));
+    assert_eq!(bufsize, 128_000);
 }
 
 #[test]
@@ -92,4 +86,20 @@ fn x264_bounds_its_own_thread_count() {
         .map(|i| args[i + 1].as_str())
         .unwrap();
     assert!(params.contains("threads=4"));
+}
+
+#[test]
+fn only_encoders_that_refresh_get_restarted_for_a_keyframe() {
+    for encoder in [
+        Encoder::Nvenc,
+        Encoder::X264,
+        Encoder::Qsv,
+        Encoder::VideoToolbox,
+    ] {
+        let args = encoder_args(encoder, RateControl::Cbr);
+        assert_eq!(
+            args.contains(&"-intra-refresh".to_string()),
+            refreshes(encoder)
+        );
+    }
 }

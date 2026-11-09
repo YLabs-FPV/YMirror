@@ -30,15 +30,6 @@ fn after_a_drop_only_a_keyframe_passes() {
 }
 
 #[test]
-fn reset_waits_for_a_keyframe_again() {
-    let mut gate = Gate::new();
-    gate.sent(true);
-    gate.reset();
-    assert!(!gate.may_send(false));
-    assert!(gate.may_send(true));
-}
-
-#[test]
 fn a_non_keyframe_reaching_the_socket_does_not_clear_the_wait() {
     // Only a keyframe lifts the wait; sent() for a P-frame is reported but
     // can't happen while awaiting, and must not flip the flag if it did.

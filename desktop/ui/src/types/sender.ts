@@ -8,7 +8,6 @@ export interface EncoderStatus {
 export type RateControlMode = "cbr" | "vbr";
 
 export interface StartSettings {
-  pi: string;
   display: number;
   encoder: EncoderName;
   bitrateMbps: number;
@@ -16,19 +15,18 @@ export interface StartSettings {
   fps: number;
 }
 
-export type GogglesState = "no_goggles" | "waiting" | "showing";
+export type GogglesState = "waiting" | "showing";
 export type NoticeLevel = "info" | "warning" | "fatal";
 
 /** Mirrors `ymirror_send::Event`, as emitted by the Rust side (see
  * `src-tauri/src/sender_events.rs`). */
 export type SenderEvent =
-  | { type: "connecting"; pi: string }
+  | { type: "connecting" }
   | { type: "unreachable"; reason: string }
   | { type: "connected" }
-  | { type: "welcomed" }
+  | { type: "identified" }
   | { type: "disconnected" }
-  | { type: "status"; state: GogglesState; shown: number; skipped: number }
-  | { type: "need_keyframe" }
+  | { type: "status"; state: GogglesState; shown: number }
   | { type: "notice"; level: NoticeLevel; text: string }
   | { type: "dropped" }
   | { type: "backend"; message: string }

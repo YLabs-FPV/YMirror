@@ -26,7 +26,7 @@
         }
       : {
           title: "Waiting for the goggles",
-          body: "Turn on the DJI Goggles Integra and make sure they're connected to the Pi over USB.",
+          body: "Turn on the DJI Goggles Integra and plug them into a USB-A port on this computer with an A-to-C cable. On Windows, DJI Assistant 2 must be installed for its USB driver, but closed.",
         },
   );
 </script>

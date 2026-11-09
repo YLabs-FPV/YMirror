@@ -8,12 +8,12 @@
       case "idle":
         return { text: "Starting", dot: "bg-faint" };
       case "connecting":
-        return { text: `Connecting to ${sender.connDetail}`, dot: "bg-warn" };
+        return { text: "Looking for the goggles", dot: "bg-warn" };
       case "unreachable":
         return { text: sender.connDetail, dot: "bg-down" };
       case "connected":
-        return { text: "Connected, waiting for the Pi", dot: "bg-warn" };
-      case "welcomed":
+        return { text: "Connected, waiting for an answer", dot: "bg-warn" };
+      case "identified":
         return { text: "Connected", dot: "bg-ok" };
     }
   });
@@ -21,10 +21,8 @@
   const goggles = $derived.by(() => {
     if (!sender.gogglesState) return { text: "No goggles", dot: "bg-faint" };
     switch (sender.gogglesState) {
-      case "no_goggles":
-        return { text: "No goggles", dot: "bg-faint" };
       case "waiting":
-        return { text: "Goggles waiting", dot: "bg-warn" };
+        return { text: "Waiting for DJI Virtual Flight", dot: "bg-warn" };
       case "showing":
         return { text: "Showing", dot: "bg-ok" };
     }
@@ -33,7 +31,7 @@
 
 <Card title="Status">
   <div class="flex items-center justify-between gap-3 px-4 py-3">
-    <span class="text-[13px] text-fg">Pi</span>
+    <span class="text-[13px] text-fg">USB</span>
     <span class="flex items-center gap-2 text-[13px] text-muted">
       <span class="h-1.5 w-1.5 shrink-0 rounded-full {connection.dot}"></span>
       {connection.text}
@@ -52,7 +50,7 @@
     <div class="flex items-center justify-between gap-3 px-4 py-3">
       <span class="text-[13px] text-fg">Pictures</span>
       <span class="font-mono text-[12px] text-muted tabular-nums">
-        {sender.shown} shown · {sender.skipped} skipped
+        {sender.shown} shown · {sender.dropped} dropped
       </span>
     </div>
   {/if}

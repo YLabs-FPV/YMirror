@@ -15,28 +15,31 @@ use ymirror_send::{Encoder, Event, Level, RateControl, Settings, State, run};
 const HELP: &str = "\
 Usage: ymirror-send [options]
 
-  --pi <host[:port]>   where ymirror runs (127.0.0.1, port 9735)
   --display <n>        which screen (0, the primary one)
   --encoder <name>     auto, x264, nvenc, qsv, videotoolbox (auto)
   --bitrate <mbps>     (6)
   --rate-control <rc>  cbr, vbr (cbr)
   --fps <n>            (60)
-  --name <text>        how this sender names itself to the Pi (the host name)
+  --max-picture <kb>   drop pictures bigger than this (56)
   --play <file.flv>    replay a prepared FLV file instead of capturing a screen
   --list               show the displays and the encoders that are available
   --help               show this
 
-Captures the screen with ffmpeg and sends it to ymirror. ffmpeg must be on the
-PATH. --play is for testing without a screen or an encoder.";
+Captures the screen with ffmpeg and sends it to DJI goggles plugged into this
+computer. ffmpeg must be on the PATH. --play is for testing without a screen or
+an encoder.
+
+Plug the goggles into a USB-A port with an A-to-C cable and open More > DJI
+Virtual Flight on them. Windows needs DJI's USB driver, which DJI Assistant 2
+installs; close DJI Assistant itself while sending.";
 
 struct Args {
-    pi: String,
     display: u32,
     encoder: Encoder,
     bitrate_mbps: f64,
     rate_control: RateControl,
     fps: u16,
-    name: String,
+    max_picture_kb: usize,
     play: Option<PathBuf>,
     list: bool,
     help: bool,
@@ -45,13 +48,12 @@ struct Args {
 impl Default for Args {
     fn default() -> Self {
         Self {
-            pi: "127.0.0.1".into(),
             display: 0,
             encoder: Encoder::Auto,
             bitrate_mbps: 6.0,
             rate_control: RateControl::Cbr,
             fps: 60,
-            name: host_name(),
+            max_picture_kb: ymirror_send::goggles::MAX_PICTURE / 1000,
             play: None,
             list: false,
             help: false,
@@ -79,21 +81,25 @@ fn main() -> Result<()> {
                 if opens { "available" } else { "not available" }
             );
         }
-        println!("\ndisplays: pass --display <n>, the ddagrab output index (0 is primary)");
+        if cfg!(target_os = "macos") {
+            println!(
+                "\ndisplays: pass --display <n>, the n of \"Capture screen n\" in\n  \
+                 ffmpeg -f avfoundation -list_devices true -i \"\""
+            );
+        } else {
+            println!("\ndisplays: pass --display <n>, the ddagrab output index (0 is primary)");
+        }
         return Ok(());
     }
 
     let settings = Settings {
-        pi: args.pi,
-        name: args.name,
-        width: 1920,
-        height: 1080,
         fps: args.fps,
         bitrate_bps: (args.bitrate_mbps * 1_000_000.0) as u32,
         rate_control: args.rate_control,
         encoder: args.encoder,
         display: args.display,
         play: args.play,
+        max_picture: args.max_picture_kb * 1000,
     };
 
     // Ctrl+C sets the flag; the run loop sees it, ends, and dropping the
@@ -120,21 +126,15 @@ fn main() -> Result<()> {
 
 fn print_event(event: &Event) {
     match event {
-        Event::Connecting { pi } => println!("[pi] connecting to {pi}"),
-        Event::Unreachable(reason) => println!("[pi] {reason}"),
-        Event::Connected => println!("[pi] connected"),
-        Event::Welcomed => println!("[pi] welcomed"),
-        Event::Disconnected => println!("[pi] disconnected"),
-        Event::Status {
-            state,
-            shown,
-            skipped,
-        } => println!(
-            "[pi] {}: {shown} shown, {skipped} skipped",
-            state_text(*state)
-        ),
-        Event::NeedKeyframe => println!("[pi] asked for a keyframe"),
-        Event::Notice { level, text } => println!("[pi] {}: {text}", level_text(*level)),
+        Event::Connecting => println!("[goggles] looking for them on USB"),
+        Event::Unreachable(reason) => println!("[goggles] {reason}"),
+        Event::Connected => println!("[goggles] connected"),
+        Event::Identified => println!("[goggles] answered"),
+        Event::Disconnected => println!("[goggles] disconnected"),
+        Event::Status { state, shown } => {
+            println!("[goggles] {}: {shown} shown", state_text(*state))
+        }
+        Event::Notice { level, text } => println!("[goggles] {}: {text}", level_text(*level)),
         Event::Dropped => println!("[video] dropped a picture"),
         Event::Backend(message) => println!("[video] {message}"),
         Event::Ended => println!("[video] the source ended"),
@@ -143,8 +143,7 @@ fn print_event(event: &Event) {
 
 fn state_text(state: State) -> &'static str {
     match state {
-        State::NoGoggles => "no goggles",
-        State::Waiting => "goggles waiting",
+        State::Waiting => "waiting for DJI Virtual Flight",
         State::Showing => "showing",
     }
 }
@@ -168,11 +167,10 @@ fn parse(args: Vec<String>) -> Result<Args> {
         match flag.as_str() {
             "--help" | "-h" | "help" => out.help = true,
             "--list" => out.list = true,
-            "--pi" => out.pi = value()?,
-            "--name" => out.name = value()?,
             "--play" => out.play = Some(PathBuf::from(value()?)),
             "--display" => out.display = parse_num(&value()?, "display")?,
             "--fps" => out.fps = parse_num(&value()?, "fps")?,
+            "--max-picture" => out.max_picture_kb = parse_num(&value()?, "max-picture")?,
             "--bitrate" => {
                 let text = value()?;
                 out.bitrate_mbps = match text.parse() {
@@ -208,10 +206,4 @@ fn parse(args: Vec<String>) -> Result<Args> {
 fn parse_num<T: std::str::FromStr>(text: &str, what: &str) -> Result<T> {
     text.parse()
         .map_err(|_| anyhow::anyhow!("'{text}' isn't a {what}"))
-}
-
-fn host_name() -> String {
-    std::env::var("COMPUTERNAME")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "ymirror-send".into())
 }

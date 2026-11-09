@@ -1,5 +1,5 @@
 //! The Tauri front end for the YMirror sender: a tray icon and a small
-//! window with display, Pi, encoder, bitrate, start/stop and the Pi's
+//! window with display, encoder, bitrate, start/stop and the goggles'
 //! status and notices, per `docs/DESKTOP_SENDER.md` §7. All the real work is
 //! in the `ymirror_send` library; this crate only wires it to a GUI.
 //!
@@ -36,7 +36,6 @@ struct AppState(Mutex<Option<Running>>);
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StartSettings {
-    pi: String,
     display: u32,
     encoder: String,
     bitrate_mbps: f64,
@@ -77,16 +76,13 @@ fn start_sending(
     let encoder = parse_encoder(&settings.encoder)?;
     let rate_control = parse_rate_control(&settings.rate_control)?;
     let run_settings = Settings {
-        pi: settings.pi,
-        name: host_name(),
-        width: 1920,
-        height: 1080,
         fps: settings.fps,
         bitrate_bps: (settings.bitrate_mbps * 1_000_000.0) as u32,
         rate_control,
         encoder,
         display: settings.display,
         play: None,
+        max_picture: ymirror_send::goggles::MAX_PICTURE,
     };
 
     let stop = Arc::new(AtomicBool::new(false));
@@ -152,12 +148,6 @@ fn parse_rate_control(name: &str) -> Result<RateControl, String> {
         "vbr" => Ok(RateControl::Vbr),
         _ => Err(format!("unknown rate control '{name}'")),
     }
-}
-
-fn host_name() -> String {
-    std::env::var("COMPUTERNAME")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "ymirror-send".into())
 }
 
 /// Stops a run (if any) and waits up to a couple of seconds for its thread

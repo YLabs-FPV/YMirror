@@ -50,7 +50,7 @@
     <Brand small />
     <span
       class="h-2 w-2 shrink-0 rounded-full {sender.running
-        ? sender.connPhase === 'welcomed'
+        ? sender.connPhase === 'identified'
           ? 'bg-ok'
           : 'bg-warn'
         : 'bg-faint'}"

@@ -1,10 +1,10 @@
 //! The YMirror desktop sender, as a library: capture and encode a screen and
-//! send it to ymirror on the Pi. The command line and, later, the Tauri app
-//! are thin front ends on this. Nothing here prints; status is reported only
+//! send it to DJI goggles over USB. The command line and the Tauri app are
+//! thin front ends on this. Nothing here prints; status is reported only
 //! through the event channel a caller passes to [`run`].
 
 pub mod backend;
-pub mod link;
+pub mod goggles;
 pub mod sender;
 
 use std::path::PathBuf;
@@ -17,8 +17,6 @@ use anyhow::Result;
 use backend::Backend;
 use backend::ffmpeg::{self, FfmpegBackend};
 use backend::file::FileBackend;
-
-pub use link::{Level, State};
 
 /// For `--list`: the encoders this build knows and whether each opens here.
 pub fn encoders() -> Vec<(&'static str, bool)> {
@@ -45,42 +43,49 @@ pub enum RateControl {
 }
 
 /// Everything a run needs. The front end fills this in from its arguments.
+#[derive(Clone)]
 pub struct Settings {
-    /// The Pi, as "host" or "host:port"; the port defaults to 9735
-    pub pi: String,
-    /// How this sender names itself to the Pi (may be empty)
-    pub name: String,
-    pub width: u16,
-    pub height: u16,
     pub fps: u16,
     pub bitrate_bps: u32,
     pub rate_control: RateControl,
     pub encoder: Encoder,
-    /// Which display to capture (ffmpeg's `ddagrab` output index)
+    /// Which display to capture (ffmpeg's `ddagrab` output index, or the
+    /// AVFoundation "Capture screen" number on macOS)
     pub display: u32,
     /// A prepared FLV file to replay instead of capturing a screen
     pub play: Option<PathBuf>,
+    /// Bytes; bigger pictures are dropped
+    pub max_picture: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum State {
+    /// Not in DJI Virtual Flight
+    Waiting,
+    Showing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Level {
+    Info,
+    Warning,
+    Fatal,
 }
 
 /// What the library tells its front end about a run.
 #[derive(Debug)]
 pub enum Event {
-    Connecting {
-        pi: String,
-    },
-    /// The Pi couldn't be reached; a retry follows
+    Connecting,
+    /// The goggles couldn't be opened; a retry follows
     Unreachable(String),
     Connected,
-    /// The Pi answered our Hello
-    Welcomed,
+    Identified,
     /// The connection ended; a reconnect follows
     Disconnected,
     Status {
         state: State,
         shown: u32,
-        skipped: u32,
     },
-    NeedKeyframe,
     Notice {
         level: Level,
         text: String,
@@ -95,7 +100,20 @@ pub enum Event {
 
 /// Picks a backend from `settings` and runs until `stop` is set or the backend
 /// ends. Blocks; the caller runs it on a thread if it wants to do anything else.
-pub fn run(settings: Settings, events: Sender<Event>, stop: Arc<AtomicBool>) -> Result<()> {
+pub fn run(mut settings: Settings, events: Sender<Event>, stop: Arc<AtomicBool>) -> Result<()> {
+    let limit = bitrate_limit(settings.fps);
+    if settings.bitrate_bps > limit {
+        let _ = events.send(Event::Notice {
+            level: Level::Warning,
+            text: format!(
+                "the goggles take at most {} Mbps at {} fps; sending that instead of {:.1}",
+                limit / 1_000_000,
+                settings.fps,
+                f64::from(settings.bitrate_bps) / 1e6
+            ),
+        });
+        settings.bitrate_bps = limit;
+    }
     let backend: Box<dyn Backend> = match &settings.play {
         // A prepared file, for testing without a screen or an encoder
         Some(path) => Box::new(FileBackend::start(path, settings.fps)?),
@@ -104,5 +122,10 @@ pub fn run(settings: Settings, events: Sender<Event>, stop: Arc<AtomicBool>) -> 
             Box::new(FfmpegBackend::start(&settings, encoder, Arc::clone(&stop))?)
         }
     };
-    sender::run(backend, &settings, &events, &stop)
+    sender::run(backend, settings.max_picture, &events, &stop)
+}
+
+pub fn bitrate_limit(fps: u16) -> u32 {
+    let bits = goggles::MAX_AVERAGE_PICTURE * 8 * u32::from(fps.max(1));
+    bits / 1_000_000 * 1_000_000
 }
