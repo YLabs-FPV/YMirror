@@ -278,8 +278,8 @@ fn filter(encoder: Encoder) -> String {
         );
     }
     if cfg!(target_os = "macos") && encoder == Encoder::VideoToolbox {
-        // scale_vt can't keep the aspect ratio itself
-        return "hwupload,scale_vt=w='if(gte(iw/ih,16/9),1920,-2)':h='if(gte(iw/ih,16/9),-2,1080)',hwdownload,format=nv12,pad=1920:1080:(ow-iw)/2:(oh-ih)/2"
+        // scale_vt can't keep the aspect ratio itself, and older ones take no -2
+        return "hwupload,scale_vt=w='if(gte(iw/ih,16/9),1920,2*trunc(540*iw/ih))':h='if(gte(iw/ih,16/9),2*trunc(960*ih/iw),1080)',hwdownload,format=nv12,pad=1920:1080:(ow-iw)/2:(oh-ih)/2"
             .into();
     }
     format!(
