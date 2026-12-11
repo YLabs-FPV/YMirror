@@ -1,6 +1,6 @@
 //! The Tauri front end for the YMirror sender: a tray icon and a small
 //! window with display, encoder, bitrate, start/stop and the goggles'
-//! status and notices, per `docs/DESKTOP_SENDER.md` §7. All the real work is
+//! status and notices. All the real work is
 //! in the `ymirror_send` library; this crate only wires it to a GUI.
 //!
 //! Closing the window hides it; the tray icon and, if a stream is running,

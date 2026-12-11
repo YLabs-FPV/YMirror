@@ -1,9 +1,8 @@
 # YMirror desktop UI
 
 The Tauri 2 / Svelte 5 / TypeScript / Tailwind front end for the `desktop/`
-sender library (see `../src` and `docs/DESKTOP_SENDER.md` §7). A tray icon and
-a small window with display, Pi, encoder, bitrate, start/stop and the Pi's
-status and notices. Closing the window leaves the tray icon — and any running
+sender library (see `../src`). A tray icon and a small window with display,
+encoder, bitrate, start/stop and the goggles' status and notices. Closing the window leaves the tray icon — and any running
 stream — up; quit from the tray to actually stop.
 
 ```
