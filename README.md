@@ -108,6 +108,9 @@ mise run android:test
 The Android app also needs the Android SDK: install Android Studio, or point
 `ANDROID_HOME` at an SDK. `mise tasks` lists everything else.
 
+Planning to contribute? See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev setup
+and how to submit changes.
+
 ## Repository layout
 
 | Path          | What's inside                                                          |
