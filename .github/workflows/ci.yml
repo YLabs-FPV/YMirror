@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    outputs:
+      desktop: ${{ steps.filter.outputs.desktop }}
+      ui: ${{ steps.filter.outputs.ui }}
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            shared: &shared
+              - mise.toml
+              - .github/workflows/ci.yml
+            desktop:
+              - *shared
+              - desktop/src/**
+              - desktop/Cargo.*
+              - desktop/rust-toolchain.toml
+            # The app builds the desktop library in, so it follows it too
+            ui:
+              - *shared
+              - desktop/**
+            android:
+              - *shared
+              - android/**
+
+  desktop:
+    name: Desktop
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - run: mise run desktop:fmt-check
+      - run: mise run desktop:lint
+      # Linux builds the same USB code as macOS; Windows has its own, which
+      # clippy can check from here since it doesn't link
+      - name: Lint the Windows code
+        working-directory: desktop
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+      - run: mise run desktop:test
+
+  ui:
+    name: Desktop app
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Tauri's Linux libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+      - uses: jdx/mise-action@v5
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/ui/src-tauri
+      - run: mise run desktop:ui:install
+      - run: mise run desktop:ui:fmt-check
+      - run: mise run desktop:ui:check
+      # Tauri compiles the built frontend in, so it has to exist for clippy
+      - name: Build the frontend
+        working-directory: desktop/ui
+        run: pnpm build
+      - run: mise run desktop:ui:lint
+
+  android:
+    name: Android
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    # The runner comes with the Android SDK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: gradle/actions/setup-gradle@v6
+      - run: mise run android:lint
+      - run: mise run android:test
