@@ -1,8 +1,8 @@
 package com.yarosfpv.ymirror.protocol
 
 /**
- * The commands of a session, as the phone app sends them — a port of the Pi's
- * `bridge/src/output/control.rs`. One counter numbers them all. Times are in
+ * The commands of a session, as the phone app sends them
+ * (`docs/GOGGLES_PROTOCOL.md` §5). One counter numbers them all. Times are in
  * milliseconds since the session started.
  */
 class Control {

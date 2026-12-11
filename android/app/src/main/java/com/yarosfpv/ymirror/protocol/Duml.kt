@@ -4,9 +4,8 @@ import java.io.ByteArrayOutputStream
 
 /**
  * DUML and its LogicLink wrapper — DJI's protocol, as the goggles speak it over
- * USB. This is a port of the Pi's `bridge/src/output/duml.rs`; the goggles can't
- * tell the phone from the Pi because the bytes are identical. `APP` (0x02) is the
- * phone-app address on the bus, which is exactly the role we play.
+ * USB (`docs/GOGGLES_PROTOCOL.md` §3). `APP` (0x02) is the phone-app address on
+ * the bus, which is exactly the role we play.
  */
 object Duml {
     /** Carries our commands to the goggles */

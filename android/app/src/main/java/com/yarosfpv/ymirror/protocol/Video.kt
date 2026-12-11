@@ -1,8 +1,8 @@
 package com.yarosfpv.ymirror.protocol
 
 /**
- * Wraps an H.264 access unit into the goggles' video packets. A port of the
- * Pi's `bridge/src/output/video.rs`. The 59-byte header is mostly fixed magic
+ * Wraps an H.264 access unit into the goggles' video packets
+ * (`docs/GOGGLES_PROTOCOL.md` §4). The 59-byte header is mostly fixed magic
  * the goggles insist on; the fields that vary are the length, the sequence,
  * the timestamp, the per-picture first/last flags, and two checksums.
  */
@@ -63,7 +63,7 @@ object Video {
                 ByteArray(0)
             }
             val at = Position(first = i == 0, last = i == count - 1)
-            // Int addition wraps like the Pi's wrapping_add
+            // Int addition wraps, as the 32-bit packet counter should
             packet(chunk, firstSequence + i, timestamp, at)
         }
     }
