@@ -3,6 +3,7 @@ name = "ymirror-ui"
 version = "0.1.0"
 description = "YMirror desktop sender, as a Tauri app"
 authors = ["YarosFPV"]
+license = "GPL-3.0-only"
 edition = "2024"
 
 [lib]
