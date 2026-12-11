@@ -2,6 +2,7 @@
 rust = { version = "1.95.0", components = "rustfmt,clippy" }
 node = "24"
 pnpm = "10"
+java = "21"                                                  # (android/gradle/gradle-daemon-jvm.properties)
 
 # --- Desktop ---
 
@@ -80,14 +81,47 @@ depends = ["desktop:ui:install"]
 dir = "desktop/ui"
 run = "pnpm format:check && cargo fmt --manifest-path src-tauri/Cargo.toml --check"
 
+# --- Android ---
+# Through cmd with a full path, so gradlew.bat runs whether mise uses cmd or
+# Git Bash on Windows; MSYS_NO_PATHCONV stops Git Bash turning /c into a path
+
+[tasks."android:build"]
+env = { MSYS_NO_PATHCONV = "1" }
+description = "Build the Android app's debug APK (android/app/build/outputs/apk)"
+dir = "android"
+run = "./gradlew :app:assembleDebug"
+run_windows = 'cmd /c "%CD%\gradlew.bat" :app:assembleDebug'
+
+[tasks."android:install"]
+env = { MSYS_NO_PATHCONV = "1" }
+description = "Build the Android app and install it on the connected phone"
+dir = "android"
+run = "./gradlew :app:installDebug"
+run_windows = 'cmd /c "%CD%\gradlew.bat" :app:installDebug'
+
+[tasks."android:test"]
+env = { MSYS_NO_PATHCONV = "1" }
+description = "Run the Android app's unit tests"
+dir = "android"
+run = "./gradlew :app:testDebugUnitTest"
+run_windows = 'cmd /c "%CD%\gradlew.bat" :app:testDebugUnitTest'
+
+[tasks."android:lint"]
+env = { MSYS_NO_PATHCONV = "1" }
+description = "Lint the Android app"
+dir = "android"
+run = "./gradlew :app:lintDebug"
+run_windows = 'cmd /c "%CD%\gradlew.bat" :app:lintDebug'
+
 # --- All ---
 
 [tasks.lint]
 description = "Run all linters and checks"
 depends = [
-  "desktop:lint",
-  "desktop:fmt-check",
-  "desktop:ui:check",
-  "desktop:ui:lint",
-  "desktop:ui:fmt-check",
+    "desktop:lint",
+    "desktop:fmt-check",
+    "desktop:ui:check",
+    "desktop:ui:lint",
+    "desktop:ui:fmt-check",
+    "android:lint",
 ]
