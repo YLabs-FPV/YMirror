@@ -1,7 +1,7 @@
 # Sending live video to DJI Goggles Integra over USB — implementer's guide
 
-Everything needed to write a sender from scratch (e.g. a Kotlin Android app). The
-reference implementation is `live_stream.py`; `PROTOCOL.md` has the research history.
+Everything needed to write a sender from scratch. The Android app (`android/`)
+implements the AOA path, the desktop sender (`desktop/`) the PC path (§8).
 Every rule here is confirmed on hardware unless marked **(unverified)**.
 
 Byte order is little-endian everywhere. Offsets are 0-based.
@@ -37,14 +37,14 @@ A session is:
   bulk IN and one bulk OUT endpoint.
 - It is a plain byte stream in each direction. Message boundaries are **not** tied to
   USB transfers: write the bytes in any chunk sizes, and reassemble what you read.
-- On the Pi this is a `gser` gadget (`/dev/ttyGS0`, raw mode). On Android it is the
-  **USB accessory API**: `UsbManager.getAccessoryList()` → `requestPermission()` →
-  `openAccessory()` → a `ParcelFileDescriptor` you read and write as streams.
-- **(unverified on Android)** The Pi shows up already in accessory mode, so we never
-  saw the AOA handshake. A real phone gets identification strings (manufacturer,
-  model, version) from the goggles first. Your app can open the accessory without
-  knowing them; log `UsbAccessory.getManufacturer()/getModel()/getVersion()` to learn
-  them if you want an `accessory_filter` for auto-launch.
+- On Android it is the **USB accessory API**: `UsbManager.getAccessoryList()` →
+  `requestPermission()` → `openAccessory()` → a `ParcelFileDescriptor` you read and
+  write as streams.
+- The goggles send identification strings (manufacturer, model, version) in the AOA
+  handshake. Opening the accessory doesn't need them; an `accessory_filter` for
+  auto-launch does. The app's filter matches manufacturer `DJI` with model
+  `com.dji.logiclink`, `WM160` or `com.dji.link` **(unverified which one the goggles
+  send)**; the app shows the pair in its Device field.
 
 ## 3. Framing
 
@@ -150,7 +150,7 @@ Rules:
   51 = 1 on the first, 29 = 1 on the last). A normal frame has 28 = 0, 29 = 1, 51 = 1.
 - **Timestamp**: a millisecond clock that advances in real time; all packets of a
   frame share it. Start it at a large value — small bases (e.g. 100000) stall after a
-  second or two. The reference uses `(unix_ms & 0xFFFFFFFF) | 0x40000000` plus the
+  second or two. The Android app uses `(unix_ms & 0xFFFFFFFF) | 0x40000000` plus the
   milliseconds elapsed since the session started, stamped when the frame is sent.
 - The goggles validate both checksums; a wrong one means a black screen.
 
@@ -168,7 +168,7 @@ ffffffff20000000060000000100000000000000
 
 ## 5. Control messages
 
-One 16-bit sequence counter for everything you send, +1 per message (the reference
+One 16-bit sequence counter for everything you send, +1 per message (the Android app
 starts at `0x0200`). Source is always `0x02`, type `0x40`. Send each wrapped on port
 `0x5749`.
 
@@ -179,7 +179,7 @@ starts at `0x0200`). Source is always `0x02`, type `0x40`. Send each wrapped on 
 | start | `0x3C` | `00 / FF` | `00` | Optional. The ack carries the firmware version string. |
 | start | `0xBC` | `00 / 4F` | `04 00 00 00 00 FF FF FF FF` | Optional. |
 
-The reference sends, in order: ping, `00/FF`, `00/4F`, `0B/1A`, then video, with a
+The Android app sends, in order: ping, `00/FF`, `00/4F`, `0B/1A`, then video, with a
 ping every 0.5 s. Exact bytes for those first four (seq `0x0200`..`0x0203`):
 
 ```
@@ -244,8 +244,8 @@ DJI's slices: IDR has `nal_ref_idc = 3` (NAL byte `0x65`), P has `nal_ref_idc = 
 
 ### 6.1 Two ways to get there
 
-**A. Encode to match, send DJI's SPS/PPS, fix up slice headers** — what the Pi does,
-confirmed working with x264. Each slice header is re-written so it parses under
+**A. Encode to match, send DJI's SPS/PPS, fix up slice headers** — confirmed
+working with x264, but neither sender here needs it (see B). Each slice header is re-written so it parses under
 DJI's SPS/PPS; the compressed picture data after the header is copied untouched.
 Per slice:
 
@@ -265,8 +265,7 @@ Per slice:
 4. Set the NAL byte to `0x65` / `0x21`, append the picture data, re-insert
    emulation prevention, prefix `00 00 00 01`.
 
-The encoder must use zero deblocking offsets, since those fields are dropped. See
-`rewrite_slice()` in `make_tx_bin.py` (about 80 lines) for the exact field order.
+The encoder must use zero deblocking offsets, since those fields are dropped.
 x264 settings that satisfy all of this:
 
 ```
@@ -312,7 +311,7 @@ on stop: finish the current packet, stop sending, close.
 All writes go to one pipe, so serialise them (one writer thread or a lock) — a ping
 must never land in the middle of a video packet.
 
-Practical notes from the Pi version:
+Practical notes:
 
 - Send frames as they are produced; never queue. If you fall behind, skip ahead to
   the newest keyframe instead of playing a backlog.
@@ -416,7 +415,7 @@ V1 frames.
 
 ## 9. Known gaps
 
-- The AOA identification strings and the Android side in general (§2).
+- Which AOA identification strings the goggles send (§2).
 - Which stream rules still apply when the encoder's own SPS/PPS are sent (§6.1 B).
 - Why the keyframe right after simulator mode starts isn't shown on the PC path
   (§8.5).
