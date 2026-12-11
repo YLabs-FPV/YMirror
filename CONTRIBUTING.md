@@ -5,14 +5,16 @@ or simply reporting how YMirror behaves with your goggles, phone or computer.
 
 ## Ways to help
 
-- **Report your hardware.** Tried YMirror? [Open an issue](https://github.com/YLabs-FPV/YMirror/issues/new)
-  with your goggles and their firmware, the phone (model and Android version) or
-  the computer (OS, GPU and encoder), and how it went. It's genuinely useful even
-  when everything works - it's how the list of what's known to work grows.
-- **Report a bug** by [opening an issue](https://github.com/YLabs-FPV/YMirror/issues/new).
-  The log helps a lot: **Show log** in the Android app, the log in the desktop
-  app's window, or the output of `ymirror-send`.
-- **Suggest a feature**, also as an issue.
+- **Report your hardware.** Tried YMirror with your goggles, phone or computer?
+  Tell us how it went with the
+  [hardware compatibility report](https://github.com/YLabs-FPV/YMirror/issues/new?template=hardware_report.yml).
+  It's genuinely useful even when everything works - it's how the list of
+  what's known to work grows.
+- **Report a bug** with the [bug report](https://github.com/YLabs-FPV/YMirror/issues/new?template=bug_report.yml)
+  template. The log helps a lot: **Show log** in the Android app, the log in
+  the desktop app's window, or the output of `ymirror-send`.
+- **Suggest a feature** with the [feature request](https://github.com/YLabs-FPV/YMirror/issues/new?template=feature_request.yml)
+  template.
 - **Improve the docs or code** with a pull request (see below).
 
 ## The golden rule: test on real hardware

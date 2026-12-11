@@ -1,0 +1,86 @@
+name: Bug report
+description: Something isn't working as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please check that the goggles are on
+        **Menu → More → DJI Virtual Flight** first - outside it they ignore the
+        video.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+      placeholder: The goggles go into Virtual Flight but the screen stays black...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open DJI Virtual Flight on the goggles
+        2. Plug in the phone
+        3. Tap Start casting
+    validations:
+      required: true
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app?
+      options:
+        - Android app
+        - Desktop app
+        - Desktop command line (ymirror-send)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: YMirror version
+      description: The version, or the commit you built from (`git rev-parse --short HEAD`).
+      placeholder: "0.1.0, or commit 1a2b3c4"
+    validations:
+      required: true
+  - type: dropdown
+    id: goggles
+    attributes:
+      label: Goggles
+      options:
+        - DJI Goggles 2
+        - DJI Goggles Integra
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Goggles firmware
+      description: The Android app shows it once it connects; the goggles show it in their settings.
+      placeholder: "01.09.00.00"
+  - type: input
+    id: device
+    attributes:
+      label: Phone or computer
+      description: For a phone, the model and Android version. For a computer, the OS, the GPU and the encoder.
+      placeholder: "Pixel 6, Android 15 / Windows 11, RTX 4070, NVENC"
+    validations:
+      required: true
+  - type: input
+    id: settings
+    attributes:
+      label: Settings
+      description: Bitrate, encoding mode, and on the desktop the encoder and frame rate.
+      placeholder: "16 Mbps, CBR, 60 fps"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "**Show log** in the Android app, the log in the desktop app's window, or what `ymirror-send` printed."
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, photos or a video help a lot. Drag files in here.

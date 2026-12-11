@@ -1,0 +1,86 @@
+name: Hardware compatibility report
+description: Tell us how YMirror worked with your goggles, phone or computer - even if it all worked.
+title: "[Hardware] <model here>"
+labels: ["hardware", "compatibility-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! Reports like this build the list of supported
+        goggles, phones and computers in the README. Fill in what you can - a
+        partial report is still useful.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app?
+      options:
+        - Android app
+        - Desktop app
+        - Desktop command line (ymirror-send)
+    validations:
+      required: true
+  - type: dropdown
+    id: goggles
+    attributes:
+      label: Goggles
+      options:
+        - DJI Goggles 2
+        - DJI Goggles Integra
+        - Other DJI goggles (say which below)
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Goggles firmware
+      placeholder: "01.09.00.00"
+  - type: input
+    id: device
+    attributes:
+      label: Phone or computer
+      description: For a phone, the model and Android version. For a computer, the OS, the GPU and the encoder.
+      placeholder: "Pixel 6, Android 15 / MacBook Air M3, macOS 26, VideoToolbox"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: YMirror version tested
+      description: The version, or the commit you built from.
+      placeholder: "0.1.0, or commit 1a2b3c4"
+    validations:
+      required: true
+  - type: dropdown
+    id: overall
+    attributes:
+      label: Overall result
+      options:
+        - Works fully
+        - Works with limitations
+        - Doesn't work
+    validations:
+      required: true
+  - type: checkboxes
+    id: features
+    attributes:
+      label: What worked?
+      description: Tick everything you were able to confirm.
+      options:
+        - label: The goggles accept the connection (Virtual Flight)
+        - label: The picture shows in the goggles
+        - label: It stays smooth, without freezes or flashes
+        - label: It stays connected for 10 minutes or more
+        - label: It reconnects after unplugging the cable
+        - label: The goggles leave Virtual Flight by themselves after stopping
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes, quirks, or anything that didn't work
+      description: The bitrate and other settings you used. Photos or video welcome.
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Consent
+      options:
+        - label: I'm OK with this report being used to update the public list of supported hardware.
+          required: true
