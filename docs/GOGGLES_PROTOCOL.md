@@ -19,6 +19,10 @@ video source ──H.264──> sender ──USB bulk──> goggles
                           └──┘ control messages both ways on the same pipe
 ```
 
+There is a second way in, without AOA: the goggles' USB port as a device that a
+computer drives, the way DJI Assistant does. Same messages, different framing and
+limits; see §8. Everything else in this guide is the AOA path.
+
 A session is:
 
 1. Open the USB pipe.
@@ -317,9 +321,106 @@ Practical notes from the Pi version:
   reordering/lookahead.
 - A new stream can start mid-session (new keyframe, same counters and clock).
 
-## 8. Known gaps
+## 8. The PC interface: goggles as a USB device
+
+What the desktop sender (`desktop/src/goggles/`) uses. Here the **computer is the
+host** and the goggles are the device, so no AOA and no phone.
+
+### 8.1 Transport
+
+- Plug the goggles into a USB-A port with an A-to-C cable. They show up as
+  `2CA3:0020`. Video goes to **interface 4** (class `FF/43/01`), bulk OUT `0x04`,
+  bulk IN `0x85`, 512-byte packets. It needs a high-speed link; at full speed
+  (12 Mbps) video can't keep up.
+- On Windows the interface is only reachable through the libusb-win32 driver DJI
+  Assistant 2 installs (`libusb0.dll`). macOS and Linux open it directly.
+- Keep several reads queued on IN all the time, so a read is never cancelled
+  mid-transfer.
+
+### 8.2 Framing
+
+Plain **DUML V1** frames (§3.1) back to back, with **no LogicLink wrapper** in either
+direction. A frame is at most **1023 bytes** (the 10-bit length).
+
+Addresses are one byte: `type | index << 5`.
+
+| Who | Type/index | Byte |
+|-----|-----------|------|
+| us (PC) | 10/1 | `0x2A` |
+| goggles | 28/0 | `0x1C` |
+| goggles' system | 28/1 | `0x3C` |
+
+Replies are routed by sender, and only replies to `0x2A` come back over this USB
+interface, so the source byte must be `0x2A`, not the `0x02` used on the AOA path.
+
+### 8.3 Session
+
+The same messages as §5, in this order:
+
+1. Ping (`00/00`, body `00 00 20 00 00 00`) to `0x1C` every 0.5 s, needing an ack.
+   No ack within 4 s of opening, or 1.5 s of silence after that, means the link is
+   gone.
+2. Once a ping is acked: identity `00/FF` (body `00`) to `0x3C`. Ack body = `00` +
+   the identity string: `E3T ZV900…` is Goggles 2, `E3T ZV901…` Goggles Integra.
+3. Then simulator mode `0B/1A` (body `01 01 00 00`) to `0x1C`, once a second until
+   it's acked with `00`. It's only accepted on the goggles' **More → DJI Virtual
+   Flight** screen; outside it there's no answer at all.
+
+Requests are type `0x40` (ack after execution). Stopping is the same as §5: stop
+pinging and the goggles leave simulator mode.
+
+### 8.4 Video
+
+Each picture goes as one or more DUML requests `0B/53` to `0x3C`, type `0x00`
+(no ack), sharing the sequence counter with the control messages. Body:
+
+```
+32-byte fragment header  +  up to 978 H.264 bytes
+```
+
+| Offset | Value | Meaning |
+|-------:|-------|---------|
+| 1      | 0/1 | 1 if the picture is split over several packets |
+| 2      | 0/1 | 1 on the last packet of a picture |
+| 4..7   | LE32 | fragment counter (+1 per packet, across pictures) |
+| 8..15  | LE64 | timestamp: low 32 bits of Unix ms, **sign-extended** |
+| 16..19 | LE32 | `32`, the header length |
+| 20..23 | LE32 | n = H.264 bytes in this packet |
+| 24     | 0/1 | 1 on the first packet of a picture |
+
+All other bytes are `0x00`. 978 = 1023 − 13 (DUML) − 32 (header), so a 50 KB
+picture is about 52 packets.
+
+This is the same body the AOA video packet carries (§4 bytes 27..58: offsets 28,
+29 and 51 are the flags here, and its `FF FF FF FF` is the sign extension). AOA
+wraps it in one DUML V2 frame of up to 65404 bytes; here it's chopped into
+V1 frames.
+
+### 8.5 What's different from AOA
+
+- **Picture size limit.** Pictures up to ~49 KB show; ~65 KB ones freeze the
+  goggles until they're power-cycled. The sender drops anything over 56 KB and
+  keeps the average at 50 KB (24 Mbps at 60 fps). The AOA path has no such limit.
+- **Keyframes.** A keyframe small enough for that limit looks visibly worse than
+  the P pictures around it (~54 → ~33 dB PSNR), a pulse every keyframe. So the
+  encoders use **intra refresh** (x264 `intra-refresh=1`, NVENC
+  `-intra-refresh 1 -single-slice-intra-refresh 1`): one IDR, then a moving
+  column of intra blocks.
+- **Starting the picture.** A keyframe sent within ~1 s of simulator mode starting
+  isn't shown, and neither is the first one after that. The second keyframe,
+  ~0.5 s later, starts the picture. The sender waits 1 s, sends a keyframe, then
+  ~30 pictures later sends that same keyframe again in place of a picture. With
+  intra refresh there's no new keyframe to wait for, so a lost picture is also
+  replaced by that stored keyframe.
+- Same stream rules as §6: SEI, AUD and filler are stripped before sending.
+
+## 9. Known gaps
 
 - The AOA identification strings and the Android side in general (§2).
 - Which stream rules still apply when the encoder's own SPS/PPS are sent (§6.1 B).
+- Why the keyframe right after simulator mode starts isn't shown on the PC path
+  (§8.5).
+- Windows: the goggles occasionally drop off USB and re-enumerate mid-session
+  ("A device attached to the system is not functioning"); cause unknown.
 - A proper "leave simulator mode" command (§5); today the exit is "stop pinging".
 - Audio: none seen in this path.
